@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.7";
+  var APP_VERSION = "v1.8";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -50,7 +50,8 @@
       pickClient: "Pick client from list", pickSearchPh: "Search by name, street or city", close: "Close",
       pickLoading: "Loading clients…", pickNone: "No client matches.", pickEmpty: "The list is empty.",
       pickCached: "Offline. Showing the copy saved on this device from {when}.", pickPicked: "Client picked. Changes update that client.",
-      linked: "Linked to {id}"
+      linked: "Linked to {id}",
+      updateReady: "New version ready, tap to refresh"
     },
     es: {
       home: "Inicio", enterData: "Ingresar datos", settings: "Ajustes", yourInfo: "Su información",
@@ -85,7 +86,8 @@
       pickClient: "Elegir cliente de la lista", pickSearchPh: "Buscar por nombre, calle o ciudad", close: "Cerrar",
       pickLoading: "Cargando clientes…", pickNone: "Ningún cliente coincide.", pickEmpty: "La lista está vacía.",
       pickCached: "Sin conexión. Mostrando la copia guardada en este dispositivo del {when}.", pickPicked: "Cliente elegido. Los cambios actualizan a ese cliente.",
-      linked: "Vinculado a {id}"
+      linked: "Vinculado a {id}",
+      updateReady: "Nueva versión lista, toque para actualizar"
     }
   };
 
@@ -663,7 +665,7 @@
     var closed = false;
     function close() {
       if (closed) return; closed = true;
-      hideOverlay(done).then(function () { resetForm(); sending = false; validate(); if (swUpdateWaiting) { location.reload(); return; } goHome(false); });
+      hideOverlay(done).then(function () { resetForm(); sending = false; validate(); if (swUpdateWaiting) { applyPendingUpdate(); return; } goHome(false); });
     }
     setTimeout(close, queued ? 6500 : 3800);
     done.onclick = close;
@@ -679,7 +681,7 @@
   });
   $("tx-retry").addEventListener("click", function () { startTransmission(); });
   $("tx-close").addEventListener("click", function () {
-    hideOverlay(tx).then(function () { sending = false; validate(); if (swUpdateWaiting) { location.reload(); return; } });
+    hideOverlay(tx).then(function () { sending = false; validate(); if (swUpdateWaiting) { applyPendingUpdate(); return; } });
   });
 
   /* ---------------- settings ---------------- */
@@ -743,6 +745,8 @@
     var st = $("conn").getAttribute("data-state"); setConn(st);
     validate();
     renderLinked();
+    var ub = $("as-update-bar");
+    if (ub) { ub.textContent = t("updateReady"); ub.setAttribute("aria-label", t("updateReady")); }
   }
 
   function renderHubBtn() {
@@ -757,22 +761,57 @@
   $("start-version").textContent = APP_VERSION;
   applyTheme(); applyLanguage(); renderSettings(); renderHubBtn(); resetForm();
 
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
-    window.addEventListener("load", function () {
-      var reloading = false;
-      function reloadWhenIdle() {
-        if (reloading) return;
-        if (sending) { swUpdateWaiting = true; return; }
-        reloading = true;
-        location.reload();
+  function hasUnsavedWork() {
+    if (sending) return true;
+    if (picked) return true;
+    var txEl = $("tx"), doneEl = $("done");
+    if (txEl && !txEl.classList.contains("hidden")) return true;
+    if (doneEl && !doneEl.classList.contains("hidden")) return true;
+    if (clean(F.name.value) || clean(F.street.value) || clean(F.city.value) ||
+        clean(F.zip.value) || clean(F.phone.value) || clean(F.email.value)) return true;
+    return clean(F.state.value).toUpperCase() !== "FL";
+  }
+  function showUpdateBar() {
+    var bar = $("as-update-bar");
+    if (!bar) {
+      bar = document.createElement("button");
+      bar.id = "as-update-bar";
+      bar.type = "button";
+      bar.setAttribute("data-sound", "none");
+      bar.addEventListener("click", function () { window.location.reload(); });
+      document.body.appendChild(bar);
+    }
+    bar.textContent = t("updateReady");
+    bar.setAttribute("aria-label", t("updateReady"));
+    document.body.classList.add("has-update-bar");
+  }
+  function applyPendingUpdate() {
+    if (reloading) return;
+    if (hasUnsavedWork()) { swUpdateWaiting = true; showUpdateBar(); return; }
+    reloading = true;
+    window.location.reload();
+  }
+
+  var reloading = false;
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    var hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", function () {
+      if (reloading) return;
+      if (!hadController) {
+        hadController = true; // first install — stay on this page
+        return;
       }
-      navigator.serviceWorker.addEventListener("controllerchange", reloadWhenIdle);
+      applyPendingUpdate();
+    });
+    window.addEventListener("load", function () {
       navigator.serviceWorker.register("sw.js").then(function (reg) {
-        function check() { try { reg.update(); } catch (e) {} }
-        check();
-        setInterval(check, 5 * 60 * 1000);
+        function checkForUpdate() {
+          try { reg.update(); } catch (e) {}
+        }
+        checkForUpdate();
+        setInterval(checkForUpdate, 5 * 60 * 1000);
         document.addEventListener("visibilitychange", function () {
-          if (document.visibilityState === "visible") check();
+          if (document.visibilityState === "visible") checkForUpdate();
         });
       }).catch(function () {});
     });

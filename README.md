@@ -4,7 +4,7 @@ Client intake web app for Artistry Pavers. Victor texts a prospective client the
 address, phone and email; the entry goes to the **Clients** tab of the Artistry Suite Data Google Sheet
 (Added By / Last Updated By = `Launchpad`), where Route, AR, Estimates and Templates read it.
 
-Live (v1.6): https://artistry-suite.github.io/artistry-launchpad/
+Live (v1.7): https://artistry-suite.github.io/artistry-launchpad/
 
 - Same look as Artistry Estimates / Templates: theme copied from Estimates `style.css`, the same `sounds/click.mp3`, and the same icons. The coin sound on Submit was removed in v1.4.
 - **Two connection paths (v1.2):**
@@ -28,4 +28,6 @@ Live (v1.6): https://artistry-suite.github.io/artistry-launchpad/
 
 - **Phone formatting (v1.6, preview):** numbers are formatted as 561-555-0100 on input, change, blur, paste, and again just before send. A leading 1 is stripped only when the value has exactly 11 digits. The service worker reloads the app when a new version is published, so a phone that already has it open or saved picks up the update on the next visit.
 
-- **Name (v1.7, preview):** rows written by this app are labeled Added By / Last Updated By = `Launchpad`.
+- **Name (v1.7):** rows written by this app are labeled Added By / Last Updated By = `Launchpad`.
+
+- **Automatic updates (v1.8, preview):** an installed copy checks for a new version when it opens and when it is brought back to the front. If nothing is being typed, it reloads once on its own. If the form has unsaved input, a bar says "New version ready, tap to refresh" (Spanish: "Nueva versión lista, toque para actualizar") instead, so nothing typed is lost. This is on the local `auto-update` branch and is not published until Victor approves it.

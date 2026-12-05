@@ -499,3 +499,39 @@ body.light #start .hub-btn {
   border-color: rgba(255,255,255,.35);
   color: #fff;
 }
+
+/* Update bar: shown instead of an automatic reload when the form has unsaved input. */
+#as-update-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 300;
+  min-height: 48px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  line-height: 1.3;
+  text-align: center;
+  box-shadow: 0 8px 26px rgba(0,0,0,.4);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+body.light #as-update-bar {
+  background: #355e3b;
+  color: #fff;
+  box-shadow: 0 8px 26px rgba(0,0,0,.22);
+}
+body.has-update-bar {
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
+body.has-update-bar #start {
+  padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+}
