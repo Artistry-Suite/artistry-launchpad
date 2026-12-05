@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.5";
+  var APP_VERSION = "v1.6";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -206,7 +206,7 @@
   var FIELDS = ["name", "street", "city", "state", "zip", "phone", "email"];
   var F = { name: $("f-name"), street: $("f-street"), city: $("f-city"), state: $("f-state"), zip: $("f-zip"), phone: $("f-phone"), email: $("f-email"), hp: $("f-hp") };
   var btn = $("submit-btn");
-  var touched = {}, formOpenedAt = 0, sending = false, triedSubmit = false, picked = null;
+  var touched = {}, formOpenedAt = 0, sending = false, triedSubmit = false, picked = null, swUpdateWaiting = false;
   function onFormShown() { if (!formOpenedAt) formOpenedAt = Date.now(); renderPickBtn(); validate(); }
 
   function clean(v) { return String(v || "").replace(/\s+/g, " ").trim(); }
@@ -214,32 +214,41 @@
   function digits(v) { return String(v || "").replace(/\D/g, ""); }
   function looksLikeEmail(v) { v = clean(v); return v.length <= 120 && /^[^\s@=+]+@[^\s@]+\.[A-Za-z]{2,}$/.test(v); }
   function looksLikeZip(v) { return /^\d{5}(-\d{4})?$|^\d{9}$/.test(clean(v)); }
-  // US mobile: strip a leading 1 / +1, then require exactly 10 digits. Stored as 561-555-0100,
-  // the same text format the public-door script and the formatted rows on the Clients tab already use.
+  // US mobile: strip a leading country code 1 / +1 only when there are exactly 11 digits
+  // (a 10-digit number that happens to start with 1, like 111-222-3555, must not lose a digit).
+  // Stored as 561-555-0100, the same text format the public-door script already uses.
   function nationalDigits(v) {
     var d = String(v || "").replace(/\D/g, "");
-    if (d.length >= 11 && d.charAt(0) === "1") d = d.slice(1);
-    return d.slice(0, 10);
+    if (d.length === 11 && d.charAt(0) === "1") d = d.slice(1);
+    return d;
   }
   function formatPhone(v) {
     var d = nationalDigits(v);
     if (!d.length) return "";
     if (d.length < 4) return d;
     if (d.length < 7) return d.slice(0, 3) + "-" + d.slice(3);
-    return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6);
+    if (d.length <= 10) return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6);
+    return d;
   }
   function looksLikePhone(v) { return nationalDigits(v).length === 10; }
   function applyPhoneFormat(el) {
     var start = el.selectionStart, before = (el.value || "").slice(0, start);
-    var bd = before.replace(/\D/g, "");
-    if (bd.length >= 11 && bd.charAt(0) === "1") bd = bd.slice(1);
-    bd = bd.slice(0, 10);
+    var bd = nationalDigits(before);
+    if (bd.length > 10) bd = bd.slice(0, 10);
     var next = formatPhone(el.value);
     if (next === el.value) return;
     el.value = next;
     var pos = 0, seen = 0;
     while (pos < next.length && seen < bd.length) { if (/\d/.test(next.charAt(pos))) seen++; pos++; }
     try { el.setSelectionRange(pos, pos); } catch (e) {}
+  }
+  function bindPhoneField(el) {
+    function run() { applyPhoneFormat(el); validate(); }
+    ["input", "change", "keyup", "compositionend"].forEach(function (ev) {
+      el.addEventListener(ev, run);
+    });
+    el.addEventListener("blur", function () { applyPhoneFormat(el); touched.phone = true; validate(); });
+    el.addEventListener("paste", function () { setTimeout(run, 0); });
   }
   var REQ = {
     name: function (v) { v = clean(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v); },
@@ -263,14 +272,13 @@
     return all;
   }
   FIELDS.forEach(function (k) {
+    if (k === "phone") { bindPhoneField(F.phone); return; }
     F[k].addEventListener("input", function () {
       if (k === "zip") { var z = F.zip.value.replace(/[^\d-]/g, "").slice(0, 10); if (z !== F.zip.value) F.zip.value = z; }
       if (k === "state") { var s = F.state.value.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase(); if (s !== F.state.value) F.state.value = s; }
-      if (k === "phone") applyPhoneFormat(F.phone);
       validate();
     });
-    F[k].addEventListener("change", function () { if (k === "phone") { applyPhoneFormat(F.phone); validate(); } });
-    F[k].addEventListener("blur", function () { if (k === "phone") applyPhoneFormat(F.phone); touched[k] = true; validate(); });
+    F[k].addEventListener("blur", function () { touched[k] = true; validate(); });
   });
 
   /* ---------------- address suggestions (same approach as Artistry Route: Photon, free, no key) ----------------
@@ -629,6 +637,7 @@
   function hideOverlay(el) { el.classList.remove("show"); return sleep(460).then(function () { el.classList.add("hidden"); }); }
 
   function startTransmission() {
+    applyPhoneFormat(F.phone);
     var openedAt = formOpenedAt || Date.now();
     var rec = { contact: formContact(), clientId: picked ? picked.id : "", baseline: picked ? picked.snapshot : null,
       sid: newSid(), openedAt: openedAt, hp: F.hp.value || "" };
@@ -654,7 +663,7 @@
     var closed = false;
     function close() {
       if (closed) return; closed = true;
-      hideOverlay(done).then(function () { resetForm(); sending = false; validate(); goHome(false); });
+      hideOverlay(done).then(function () { resetForm(); sending = false; validate(); if (swUpdateWaiting) { location.reload(); return; } goHome(false); });
     }
     setTimeout(close, queued ? 6500 : 3800);
     done.onclick = close;
@@ -670,7 +679,7 @@
   });
   $("tx-retry").addEventListener("click", function () { startTransmission(); });
   $("tx-close").addEventListener("click", function () {
-    hideOverlay(tx).then(function () { sending = false; validate(); });
+    hideOverlay(tx).then(function () { sending = false; validate(); if (swUpdateWaiting) { location.reload(); return; } });
   });
 
   /* ---------------- settings ---------------- */
@@ -749,6 +758,23 @@
   applyTheme(); applyLanguage(); renderSettings(); renderHubBtn(); resetForm();
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
-    window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+    window.addEventListener("load", function () {
+      var reloading = false;
+      function reloadWhenIdle() {
+        if (reloading) return;
+        if (sending) { swUpdateWaiting = true; return; }
+        reloading = true;
+        location.reload();
+      }
+      navigator.serviceWorker.addEventListener("controllerchange", reloadWhenIdle);
+      navigator.serviceWorker.register("sw.js").then(function (reg) {
+        function check() { try { reg.update(); } catch (e) {} }
+        check();
+        setInterval(check, 5 * 60 * 1000);
+        document.addEventListener("visibilitychange", function () {
+          if (document.visibilityState === "visible") check();
+        });
+      }).catch(function () {});
+    });
   }
 })();
