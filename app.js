@@ -1,11 +1,11 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.6";
+  var APP_VERSION = "v1.7";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
   var SUITE_CONN_KEY = "artistry-suite-connection";   // shared with Estimates and the other Artistry apps
-  var APP_NAME = "Intake";                            // addedBy / updatedBy
+  var APP_NAME = "Launchpad";                        // addedBy / updatedBy
   var MIN_ELAPSED = 4500;                             // the popup always plays at least this long after the form opened
   // Public door: the keyless Launchpad Apps Script URL (ends in /exec). Safe to ship in the app
   // because that script can only add a row or answer a ping; it never returns client data.

@@ -1,10 +1,10 @@
-# Artistry Launchpad (Artistry Pavers Intake)
+# Artistry Launchpad
 
 Client intake web app for Artistry Pavers. Victor texts a prospective client the link; the client types their name,
 address, phone and email; the entry goes to the **Clients** tab of the Artistry Suite Data Google Sheet
-(Added By / Last Updated By = `Intake`), where Route, AR, Estimates and Templates read it.
+(Added By / Last Updated By = `Launchpad`), where Route, AR, Estimates and Templates read it.
 
-Live (v1.5): https://artistry-suite.github.io/artistry-launchpad/
+Live (v1.6): https://artistry-suite.github.io/artistry-launchpad/
 
 - Same look as Artistry Estimates / Templates: theme copied from Estimates `style.css`, the same `sounds/click.mp3`, and the same icons. The coin sound on Submit was removed in v1.4.
 - **Two connection paths (v1.2):**
@@ -13,7 +13,7 @@ Live (v1.5): https://artistry-suite.github.io/artistry-launchpad/
     `config.js` (`publicDoor`). Until that URL is set, clients see "Not connected". The door can only add a row or
     answer a ping; it never returns sheet data.
   - **Staff** (Victor, Jonatan) use the shared Artistry Suite Data script the other apps use (Estimates v1.4 protocol,
-    `artistry-suite-connection` in localStorage). Writes are `action=upsert` with `addedBy`/`updatedBy` = `Intake`.
+    `artistry-suite-connection` in localStorage). Writes are `action=upsert` with `addedBy`/`updatedBy` = `Launchpad`.
 - Form fields, in order, matching the Clients tab: Name, Street, City, State (always prefilled with FL, still editable),
   Zip, Phone, Email. Zip and Phone open the number keypad on phones. Fields stay at 16px so iPhone does not zoom on focus.
 - Settings: EN/ES, Dark/Light, connection light (pings the public door on a client's phone, the shared script on a staff
@@ -27,3 +27,5 @@ Live (v1.5): https://artistry-suite.github.io/artistry-launchpad/
 - **Hub button (v1.5, preview):** on staff devices only (a saved shared connection, or the `#setup` link), a Hub control sits at the top left of the start screen and opens the Artistry Suite launcher at `https://artistry-suite.github.io/` in the same tab. Client devices that open the texted link never see it.
 
 - **Phone formatting (v1.6, preview):** numbers are formatted as 561-555-0100 on input, change, blur, paste, and again just before send. A leading 1 is stripped only when the value has exactly 11 digits. The service worker reloads the app when a new version is published, so a phone that already has it open or saved picks up the update on the next visit.
+
+- **Name (v1.7, preview):** rows written by this app are labeled Added By / Last Updated By = `Launchpad`.

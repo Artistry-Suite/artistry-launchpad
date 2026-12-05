@@ -17,7 +17,7 @@
  *
  * Sheet rules: Client ID C-0001.. never reused, never add a second row for the same client,
  * Last Updated and Last Updated By on every write, never delete rows, Zip and Phone stored as plain text.
- * Rows created here get Added By = "Intake" and Last Updated By = "Intake" (column Q, if present).
+ * Rows created here get Added By = "Launchpad" and Last Updated By = "Launchpad" (column Q, if present).
  *
  * Columns are read from the Clients header row so the mapping stays exact if columns are added.
  * Expected headers (A–Q as of Dec 2026): Client ID, Client Name, Street, City, State, Zip, Phone, Email,
@@ -30,7 +30,7 @@
 var SHEET_ID = '';
 var SHEET_NAME = 'Clients';
 var TZ = 'America/New_York';
-var APP_NAME = 'Intake';
+var APP_NAME = 'Launchpad';
 
 // Spam guard settings
 var MIN_FILL_MS = 4000;          // a real person needs at least ~4 s to fill the form
