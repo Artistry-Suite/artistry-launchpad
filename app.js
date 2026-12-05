@@ -29,6 +29,7 @@
       warnNote: "You can still submit.",
       contactHint: "",
       contactNeed: "",
+      langEn: "English", langEs: "Spanish",
       submit: "Submit", language: "Language", appearance: "Appearance", dark: "Dark", light: "Light",
       connection: "Connection", checking: "Checking…", connected: "Connected", notConnected: "Not connected",
       sheetTitle: "Client list connection", sheetD: "Shared with other Artistry apps on this device.",
@@ -63,6 +64,7 @@
       warnNote: "Aun así puede enviar.",
       contactHint: "",
       contactNeed: "",
+      langEn: "Inglés", langEs: "Español",
       submit: "Enviar", language: "Idioma", appearance: "Apariencia", dark: "Oscuro", light: "Claro",
       connection: "Conexión", checking: "Verificando…", connected: "Conectado", notConnected: "Sin conexión",
       sheetTitle: "Conexión de la lista de clientes", sheetD: "Compartida con otras apps de Artistry en este dispositivo.",
@@ -712,7 +714,7 @@
   });
   window.addEventListener("hashchange", function () { if (currentView === "settings") renderSettings(); });
   window.addEventListener("storage", function (e) { if (e.key === SUITE_CONN_KEY) { readSharedConnection(); renderPickBtn(); } });
-  $("view-settings").addEventListener("click", function (e) {
+  document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-setting]"); if (!b) return;
     settings[b.dataset.setting] = b.dataset.value; saveSettings();
     if (b.dataset.setting === "theme") applyTheme();
@@ -731,10 +733,11 @@
     document.querySelectorAll("[data-i18n-aria]").forEach(function (el) { el.setAttribute("aria-label", t(el.getAttribute("data-i18n-aria"))); });
     var st = $("conn").getAttribute("data-state"); setConn(st);
     validate();
+    renderLinked();
   }
 
   $("start-version").textContent = APP_VERSION;
-  applyTheme(); applyLanguage(); resetForm();
+  applyTheme(); applyLanguage(); renderSettings(); resetForm();
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });

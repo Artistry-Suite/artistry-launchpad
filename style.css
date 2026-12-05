@@ -334,7 +334,7 @@ textarea.field.big-text { min-height: 190px; font-size: 15px; }
 
 /* ---------- Artistry Launchpad additions ---------- */
 #home-btn { left: 8px; }
-header { padding-right: 56px; }
+header { padding-left: 56px; padding-right: 108px; }
 #start img { margin-bottom: 44px; }
 .intro { font-size: 15px; line-height: 1.45; color: var(--muted-text); margin: 0 2px 14px; }
 .grid2 .lbl.second { margin-top: 12px; }
@@ -420,3 +420,61 @@ html.light { background: #eef2ee; }
 
 .req { color: var(--danger); font-weight: 800; margin-left: 2px; }
 #e-phone, #e-email { font-size: 16px; }
+
+/* header / home-screen EN | ES language pill */
+.lang-pill {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--btn-border);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--btn-bg);
+  vertical-align: middle;
+}
+.lang-pill button {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 10px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--btn-text);
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: .06em;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.lang-pill button.on {
+  background: var(--accent-2);
+  color: #fff;
+}
+header .lang-pill {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  right: 8px;
+  z-index: 2;
+}
+#start .lang-pill {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 12px;
+  z-index: 2;
+}
+body.light header .lang-pill,
+body.light #start .lang-pill {
+  background: rgba(255,255,255,.14);
+  border-color: rgba(255,255,255,.4);
+}
+body.light header .lang-pill button,
+body.light #start .lang-pill button { color: #fff; }
+body.light header .lang-pill button.on,
+body.light #start .lang-pill button.on {
+  background: #fff;
+  color: #24402a;
+}
