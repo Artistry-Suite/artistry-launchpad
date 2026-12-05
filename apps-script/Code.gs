@@ -1,9 +1,10 @@
 /**
- * Artistry Launchpad - client self-entry endpoint for the Artistry Suite Data sheet.
+ * Artistry Launchpad - client self-entry ("public door") for the Artistry Suite Data sheet.
  *
- * This is a SEPARATE Apps Script project from the one Artistry Estimates uses, so it
- * cannot change or break the other apps' connection. It can only ADD client info:
- * it never returns, lists, or reveals anything that is already in the sheet.
+ * This is a SEPARATE Apps Script project from the one Artistry Estimates / Route / AR / Templates use,
+ * so it cannot change or break the other apps' connection. It can only ADD client info:
+ * it never returns, lists, or reveals anything that is already in the sheet. No private key is required,
+ * which is why a client can submit from the link Victor texts them.
  *
  *   PING   GET <exec url>?action=ping                 -> {"ok":true}
  *   SUBMIT GET <exec url>?action=submit&p=<json>      -> {"ok":true} or {"ok":false,"error":"..."}
@@ -14,9 +15,14 @@
  *   elapsed = ms between opening the form and sending (bots are instant)
  *   sid     = random id per entry, so an offline retry is never stored twice
  *
- * Sheet rules (README tab of Artistry Suite Data): Client ID C-0001.. never reused,
- * never add a second row for the same client, Last Updated on every write, never delete rows,
- * Zip and Phone stored as plain text. Rows created here get Added By = "Launchpad".
+ * Sheet rules: Client ID C-0001.. never reused, never add a second row for the same client,
+ * Last Updated and Last Updated By on every write, never delete rows, Zip and Phone stored as plain text.
+ * Rows created here get Added By = "Intake" and Last Updated By = "Intake" (column Q, if present).
+ *
+ * Columns are read from the Clients header row so the mapping stays exact if columns are added.
+ * Expected headers (A–Q as of Dec 2026): Client ID, Client Name, Street, City, State, Zip, Phone, Email,
+ * Added By, Date Added, Last Updated, AR Measured On, Estimate Date, Estimate Total, Job Type, Notes,
+ * Last Updated By.
  */
 
 // Paste the spreadsheet ID between the quotes (the long code in the sheet's address bar
@@ -24,9 +30,7 @@
 var SHEET_ID = '';
 var SHEET_NAME = 'Clients';
 var TZ = 'America/New_York';
-var NUM_COLS = 16;
-var COL = { ID: 1, NAME: 2, STREET: 3, CITY: 4, STATE: 5, ZIP: 6, PHONE: 7, EMAIL: 8, ADDED_BY: 9,
-            DATE_ADDED: 10, UPDATED: 11, AR_DATE: 12, EST_DATE: 13, EST_TOTAL: 14, JOB: 15, NOTES: 16 };
+var APP_NAME = 'Intake';
 
 // Spam guard settings
 var MIN_FILL_MS = 4000;          // a real person needs at least ~4 s to fill the form
@@ -119,16 +123,24 @@ function text_(v) { return v === null || v === undefined ? '' : String(v).replac
 // Never let a value start like a spreadsheet formula.
 function safe_(s) { return s.replace(/^[=+\-@\t\r]+/, '').trim(); }
 
+function zipClean_(v) {
+  var s = text_(v);
+  if (/^\d{9}$/.test(s)) return s.slice(0, 5) + '-' + s.slice(5);
+  if (/^\d{5}-\d{4}$/.test(s)) return s;
+  if (/^\d{5}$/.test(s)) return s;
+  return '';
+}
+
 function clean_(d) {
   var name = safe_(text_(d.name)), street = safe_(text_(d.street)), city = safe_(text_(d.city));
-  var state = text_(d.state).toUpperCase(), zip = text_(d.zip), email = text_(d.email).toLowerCase();
+  var state = text_(d.state).toUpperCase(), zip = zipClean_(d.zip), email = text_(d.email).toLowerCase();
   var phoneDigits = text_(d.phone).replace(/\D/g, '');
   if (phoneDigits.length === 11 && phoneDigits.charAt(0) === '1') phoneDigits = phoneDigits.slice(1);
   if (name.length < 2 || name.length > 80 || !/[A-Za-zÀ-ÿ]/.test(name)) return { ok: false, field: 'name' };
   if (street.length < 3 || street.length > 120 || !/\d/.test(street) || !/[A-Za-zÀ-ÿ]/.test(street)) return { ok: false, field: 'street' };
   if (city.length < 2 || city.length > 60 || !/^[A-Za-zÀ-ÿ .'\-]+$/.test(city)) return { ok: false, field: 'city' };
   if (!/^[A-Z]{2}$/.test(state)) return { ok: false, field: 'state' };
-  if (!/^\d{5}$/.test(zip)) return { ok: false, field: 'zip' };
+  if (!zip) return { ok: false, field: 'zip' };
   if (text_(d.phone) && !/^[2-9]\d{2}[2-9]\d{6}$/.test(phoneDigits)) return { ok: false, field: 'phone' };
   if (email && (email.length > 120 || !/^[^\s@=+]+@[^\s@]+\.[a-z]{2,}$/i.test(email))) return { ok: false, field: 'email' };
   if (!phoneDigits && !email) return { ok: false, field: 'contact' };
@@ -145,6 +157,29 @@ function sheet_() {
   return sh;
 }
 
+// Map columns from the header row (Clients row 1). Last Updated By is optional.
+function cols_(sh) {
+  var lastCol = Math.max(sh.getLastColumn(), 1);
+  var headers = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+  function find(name) {
+    var want = String(name).trim().toLowerCase();
+    for (var i = 0; i < headers.length; i++) {
+      if (String(headers[i] || '').trim().toLowerCase() === want) return i + 1;
+    }
+    return 0;
+  }
+  var col = {
+    ID: find('Client ID'), NAME: find('Client Name'), STREET: find('Street'), CITY: find('City'),
+    STATE: find('State'), ZIP: find('Zip'), PHONE: find('Phone'), EMAIL: find('Email'),
+    ADDED_BY: find('Added By'), DATE_ADDED: find('Date Added'), UPDATED: find('Last Updated'),
+    NOTES: find('Notes'), UPDATED_BY: find('Last Updated By')
+  };
+  var need = ['ID', 'NAME', 'STREET', 'CITY', 'STATE', 'ZIP', 'PHONE', 'EMAIL', 'ADDED_BY', 'DATE_ADDED', 'UPDATED'];
+  for (var i = 0; i < need.length; i++) if (!col[need[i]]) throw new Error('Missing column: ' + need[i]);
+  col.last = lastCol;
+  return col;
+}
+
 function today_() {
   var parts = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd').split('-');
   return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
@@ -153,7 +188,12 @@ function todayText_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'
 
 function normPhone_(v) { var s = String(v || '').replace(/\D/g, ''); return s.length >= 10 ? s.slice(-10) : ''; }
 function normEmail_(v) { return String(v || '').trim().toLowerCase(); }
-function normZip_(v) { var s = String(v || '').trim(); if (/^\d{1,4}$/.test(s)) s = ('00000' + s).slice(-5); return s.slice(0, 5); }
+function normZip_(v) {
+  var s = String(v || '').replace(/\D/g, '');
+  if (s.length >= 9) return s.slice(0, 5) + '-' + s.slice(5, 9);
+  if (/^\d{1,4}$/.test(s)) s = ('00000' + s).slice(-5);
+  return s.slice(0, 5);
+}
 var SUFFIX = { street: 'st', avenue: 'ave', av: 'ave', drive: 'dr', road: 'rd', court: 'ct', lane: 'ln', boulevard: 'blvd',
   circle: 'cir', place: 'pl', terrace: 'ter', trail: 'trl', parkway: 'pkwy', highway: 'hwy', way: 'way', north: 'n',
   south: 's', east: 'e', west: 'w', northeast: 'ne', northwest: 'nw', southeast: 'se', southwest: 'sw', apartment: 'apt', suite: 'ste' };
@@ -162,11 +202,19 @@ function normStreet_(v) {
     .map(function (w) { return SUFFIX[w] || w; }).join(' ');
 }
 
+function put_(sh, row, col, val, fmt) {
+  if (!col) return;
+  var cell = sh.getRange(row, col);
+  if (fmt) cell.setNumberFormat(fmt);
+  cell.setValue(val);
+}
+
 function store_(c) {
   var sh = sheet_();
+  var COL = cols_(sh);
   var last = sh.getLastRow();
-  var rows = last >= 2 ? sh.getRange(2, 1, last - 1, NUM_COLS).getValues() : [];
-  var p = normPhone_(c.phone), em = normEmail_(c.email), st = normStreet_(c.street) + '|' + c.zip;
+  var rows = last >= 2 ? sh.getRange(2, 1, last - 1, COL.last).getValues() : [];
+  var p = normPhone_(c.phone), em = normEmail_(c.email), st = normStreet_(c.street) + '|' + normZip_(c.zip);
   var match = -1, maxId = 0;
   for (var i = 0; i < rows.length; i++) {
     var r = rows[i];
@@ -184,25 +232,27 @@ function store_(c) {
     var fields = [[COL.NAME, c.name, 'name'], [COL.STREET, c.street, 'street'], [COL.CITY, c.city, 'city'],
                   [COL.STATE, c.state, 'state'], [COL.ZIP, c.zip, 'zip'], [COL.PHONE, c.phone, 'phone'], [COL.EMAIL, c.email, 'email']];
     fields.forEach(function (f) {
-      if (!f[1]) return;
+      if (!f[1] || !f[0]) return;
       var cur = String(r0[f[0] - 1] === null || r0[f[0] - 1] === undefined ? '' : r0[f[0] - 1]).trim();
-      var cell = sh.getRange(rowNum, f[0]);
       if (!cur) {
-        if (f[0] === COL.ZIP || f[0] === COL.PHONE) cell.setNumberFormat('@');
-        cell.setValue(f[1]);
+        var fmt = (f[0] === COL.ZIP || f[0] === COL.PHONE) ? '@' : '';
+        put_(sh, rowNum, f[0], f[1], fmt);
       } else {
         var same = f[0] === COL.PHONE ? normPhone_(cur) === normPhone_(f[1])
           : f[0] === COL.EMAIL ? normEmail_(cur) === normEmail_(f[1])
           : f[0] === COL.STREET ? normStreet_(cur) === normStreet_(f[1])
-          : f[0] === COL.ZIP ? normZip_(cur) === f[1]
+          : f[0] === COL.ZIP ? normZip_(cur) === normZip_(f[1])
           : cur.toLowerCase() === String(f[1]).toLowerCase();
         if (!same) diffs.push(f[2] + ': ' + f[1]);
       }
     });
     var note = 'Launchpad resubmission ' + todayText_() + (diffs.length ? ' (sent different ' + diffs.join(', ') + ')' : '');
-    var oldNotes = String(r0[COL.NOTES - 1] || '').trim();
-    sh.getRange(rowNum, COL.NOTES).setValue(safe_(oldNotes ? oldNotes + '; ' + note : note));
-    sh.getRange(rowNum, COL.UPDATED).setNumberFormat('yyyy-mm-dd').setValue(today_());
+    if (COL.NOTES) {
+      var oldNotes = String(r0[COL.NOTES - 1] || '').trim();
+      put_(sh, rowNum, COL.NOTES, safe_(oldNotes ? oldNotes + '; ' + note : note));
+    }
+    put_(sh, rowNum, COL.UPDATED, today_(), 'yyyy-mm-dd');
+    put_(sh, rowNum, COL.UPDATED_BY, APP_NAME);
     return { ok: true, matched: true };
   }
 
@@ -210,13 +260,23 @@ function store_(c) {
   var id = 'C-' + ('0000' + (maxId + 1)).slice(-4);
   var row = Math.max(last + 1, 2);
   var t = today_();
-  sh.getRange(row, 1, 1, 11).setNumberFormats([['@', '@', '@', '@', '@', '@', '@', '@', '@', 'yyyy-mm-dd', 'yyyy-mm-dd']]);
-  sh.getRange(row, 1, 1, 11).setValues([[id, c.name, c.street, c.city, c.state, c.zip, c.phone, c.email, 'Launchpad', t, t]]);
+  put_(sh, row, COL.ID, id, '@');
+  put_(sh, row, COL.NAME, c.name);
+  put_(sh, row, COL.STREET, c.street);
+  put_(sh, row, COL.CITY, c.city);
+  put_(sh, row, COL.STATE, c.state);
+  put_(sh, row, COL.ZIP, c.zip, '@');
+  put_(sh, row, COL.PHONE, c.phone, '@');
+  put_(sh, row, COL.EMAIL, c.email);
+  put_(sh, row, COL.ADDED_BY, APP_NAME);
+  put_(sh, row, COL.DATE_ADDED, t, 'yyyy-mm-dd');
+  put_(sh, row, COL.UPDATED, t, 'yyyy-mm-dd');
+  put_(sh, row, COL.UPDATED_BY, APP_NAME);
   return { ok: true, created: true, id: id };
 }
 
 function json_(obj) {
-  // Only status flags ever leave this script, never sheet data.
+  // Only status flags ever leave this script, never sheet data (including IDs).
   var out = { ok: !!obj.ok };
   if (!obj.ok && obj.error) out.error = obj.error;
   if (!obj.ok && obj.field) out.field = obj.field;

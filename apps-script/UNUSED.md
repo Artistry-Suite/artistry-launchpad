@@ -1,7 +1,10 @@
-# This folder is NOT used by Launchpad v1.1
+# This folder is used again in v1.2 — as the client "public door"
 
-Launchpad v1.1 talks to the shared Artistry Suite Data script (the same URL, key and API Artistry Estimates v1.4 uses; see
-`/workspace/artistry-suite-data/CLIENT-SYNC-INSTRUCTIONS.md`). `Code.gs`, `SETUP.md` and `live-backend-test.sh` here belong to the
-earlier plan of a separate, key-less Launchpad script. They are kept only as an option (see the report: a key-less
-"public door" is the one way a client's own phone can submit without holding the private key). Do not deploy them
-unless Victor decides to.
+`Code.gs` is the keyless, add-only Apps Script that client phones talk to (ping + submit only; it never
+returns sheet data). Victor deploys it himself with the five steps in SETUP.md. The copy to paste, with the
+sheet ID already filled in, is `/workspace/artistry-suite-data/apps-script/launchpad/Code.gs`. The copy in
+this folder leaves SHEET_ID blank so the public repo does not show the sheet ID.
+
+Staff phones (Victor, Jonatan) still use the shared Artistry Suite Data script and the private key stored
+in `artistry-suite-connection`, the same way Artistry Estimates v1.4 does. Do not paste this Code.gs into
+that existing project.

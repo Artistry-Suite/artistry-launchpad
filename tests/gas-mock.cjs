@@ -11,7 +11,11 @@ function makeEnv(initialRows, opts = {}) {
     setNumberFormat(f) { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) formats[(r + i) + ':' + (c + j)] = f; return this; },
     setNumberFormats(fs_) { fs_.forEach((row, i) => row.forEach((f, j) => formats[(r + i) + ':' + (c + j)] = f)); return this; },
   });
-  const sheet = { getLastRow() { let n = grid.length; while (n > 0 && !(grid[n - 1] || []).some(v => v !== '' && v !== undefined)) n--; return n; }, getRange: range };
+  const sheet = {
+    getLastRow() { let n = grid.length; while (n > 0 && !(grid[n - 1] || []).some(v => v !== '' && v !== undefined)) n--; return n; },
+    getLastColumn() { let m = 0; grid.forEach(r => { if (r && r.length > m) m = r.length; }); return m; },
+    getRange: range
+  };
   const fmtDate = (d, tz, f) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).reduce((a, x) => (a[x.type] = x.value, a), {}); return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day); };
   const ctx = {
     console, JSON, Date, Math, Number, String, Object, isFinite, parseInt,

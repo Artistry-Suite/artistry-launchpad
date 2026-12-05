@@ -4,21 +4,21 @@ Client intake web app for Artistry Pavers. Victor texts a prospective client the
 address, phone and email; the entry goes to the **Clients** tab of the Artistry Suite Data Google Sheet
 (Added By / Last Updated By = `Intake`), where Route, AR, Estimates and Templates read it.
 
-Live (v1.0, unchanged until Victor approves v1.1): https://artistry-suite.github.io/artistry-launchpad/
+Live (v1.0, unchanged until Victor approves the preview): https://artistry-suite.github.io/artistry-launchpad/
 
 - Same look as Artistry Estimates / Templates: theme copied from Estimates `style.css`, the same `sounds/coin.mp3`
   (played on Submit) and `sounds/click.mp3`, and the same icons.
-- **v1.1 connects the way the other Artistry apps do** (Estimates v1.4 protocol,
-  `/workspace/artistry-suite-data/CLIENT-SYNC-INSTRUCTIONS.md`). The shared Apps Script URL and private key live only in the
-  device's localStorage under `artistry-suite-connection` (shared with the other apps on `artistry-suite.github.io`).
-  Nothing secret is in the code or repo. Writes are `action=upsert` with `addedBy`/`updatedBy` = `Intake`, only changed
-  non-empty fields are sent, a name + street match updates that client instead of adding a duplicate, and the connection
-  light uses `action=ping`.
-- A phone without the connection (a client's) shows no setup fields, no client picker and no client data, and Submit fails with
-  "Transmission failed" (typed data kept). Open the link ending in `#setup` once on Victor's or Jonatan's phone to enter the URL and key.
-- Form fields, in order: Name, Street, City, State (blank, FL placeholder), Zip, Phone, Email.
-- Settings: EN/ES, Dark/Light, connection light, (staff devices only) Client list connection, version.
+- **Two connection paths (v1.2):**
+  - **Clients** (no private key on the phone) send through a keyless, add-only "public door" Apps Script
+    (`apps-script/Code.gs`, Victor deploys it with the five steps in `apps-script/SETUP.md`). The `/exec` URL goes in
+    `config.js` (`publicDoor`). Until that URL is set, clients see "Not connected". The door can only add a row or
+    answer a ping; it never returns sheet data.
+  - **Staff** (Victor, Jonatan) use the shared Artistry Suite Data script the other apps use (Estimates v1.4 protocol,
+    `artistry-suite-connection` in localStorage). Writes are `action=upsert` with `addedBy`/`updatedBy` = `Intake`.
+- Form fields, in order, matching the Clients tab: Name, Street, City, State (always prefilled with FL, still editable),
+  Zip, Phone, Email. Zip and Phone open the number keypad on phones. Fields stay at 16px so iPhone does not zoom on focus.
+- Settings: EN/ES, Dark/Light, connection light (pings the public door on a client's phone, the shared script on a staff
+  phone), (staff devices only) Client list connection, version.
 - Submit runs a 4-6 s transmission animation; the last bar waits for the script to confirm. Failures keep what was typed.
   With no signal the entry is held on the device and sent when it is back online.
-- `apps-script/` is the earlier, unused key-less Launchpad script (see `apps-script/UNUSED.md`).
 - To ship an update: change files, bump `APP_VERSION` in `app.js` and `CACHE` in `sw.js`, push to `main`.

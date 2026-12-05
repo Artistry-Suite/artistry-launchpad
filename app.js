@@ -1,12 +1,16 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.1";
+  var APP_VERSION = "v1.2";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
   var SUITE_CONN_KEY = "artistry-suite-connection";   // shared with Estimates and the other Artistry apps
   var APP_NAME = "Intake";                            // addedBy / updatedBy
   var MIN_ELAPSED = 4500;                             // the popup always plays at least this long after the form opened
+  // Public door: the keyless Launchpad Apps Script URL (ends in /exec). Safe to ship in the app
+  // because that script can only add a row or answer a ping; it never returns client data.
+  // Leave it empty until Victor sends the URL; clients then see "Not connected".
+  var PUBLIC_DOOR = String(((window.LAUNCHPAD_CONFIG || {}).publicDoor) || "").trim();
 
   function $(id) { return document.getElementById(id); }
   function escapeHtml(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -35,6 +39,8 @@
       b3: "Sending private data", b4: "Closing secure channel",
       failed: "Transmission failed", failText: "Your information was not sent. Nothing you typed was lost.",
       failNotSetup: "This device isn't connected to the client list yet, so nothing was sent. Nothing you typed was lost.",
+      failRate: "Our system is busy right now. Please try again in a few minutes. Nothing you typed was lost.",
+      failInvalid: "Something in the form doesn't look right. Please check it and try again.",
       failKey: "The connection key was not accepted. Nothing you typed was lost.",
       tryAgain: "Try again", back: "Back to form",
       success: "Successful Transmission", thanks: "Thanks! Artistry Pavers will reach out soon to schedule your visit.",
@@ -67,6 +73,8 @@
       b3: "Enviando datos privados", b4: "Cerrando el canal seguro",
       failed: "Transmisión fallida", failText: "Su información no se envió. No se perdió nada de lo que escribió.",
       failNotSetup: "Este dispositivo aún no está conectado a la lista de clientes, así que no se envió nada. No se perdió nada de lo que escribió.",
+      failRate: "Nuestro sistema está ocupado. Por favor intente de nuevo en unos minutos. No se perdió nada de lo que escribió.",
+      failInvalid: "Algo en el formulario no se ve bien. Por favor revíselo e intente de nuevo.",
       failKey: "No se aceptó la clave de conexión. No se perdió nada de lo que escribió.",
       tryAgain: "Intentar de nuevo", back: "Volver al formulario",
       success: "Transmisión exitosa", thanks: "¡Gracias! Artistry Pavers se comunicará pronto para programar su visita.",
@@ -97,6 +105,8 @@
   function writeSharedConnection() { try { localStorage.setItem(SUITE_CONN_KEY, JSON.stringify({ url: conn.url, key: conn.key })); } catch (e) {} }
   readSharedConnection();
   function sheetConfigured() { return !!(conn.url && conn.key); }
+  function hasPublicDoor() { return /^https:\/\//i.test(PUBLIC_DOOR); }
+  function canSend() { return sheetConfigured() || hasPublicDoor(); }
   // The setup fields are not shown to clients: only on a device that already has a saved connection, or when Victor opens the link ending in #setup once.
   function staffMode() { return sheetConfigured() || /(^|[#&])setup\b/.test(location.hash); }
 
@@ -248,11 +258,17 @@
   }
   function fillContact(src) {
     src = src || {};
-    FIELDS.forEach(function (k) { F[k].value = k === "state" ? String(src[k] || "").toUpperCase() : String(src[k] || ""); });
+    FIELDS.forEach(function (k) { F[k].value = k === "state" ? String(src[k] || "FL").toUpperCase() || "FL" : String(src[k] || ""); });
     validate();
+  }
+  function newSid() {
+    var a = new Uint8Array(12);
+    try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }
+    return Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
   }
   function resetForm() {
     FIELDS.concat(["hp"]).forEach(function (k) { F[k].value = ""; });
+    F.state.value = "FL";
     touched = {}; triedSubmit = false; formOpenedAt = 0; picked = null; renderLinked();
     $("pick-panel").classList.add("hidden");
     validate();
@@ -318,8 +334,45 @@
     if (i >= 0) list[i] = Object.assign({}, list[i], row); else list.push(row);
     saveCache(list);
   }
-  // rec = { contact, clientId, baseline }  ->  {status:"ok"} | {status:"offline"} | {status:"error", error}
+  function doorRequest(action, body) {
+    var u;
+    try { u = new URL(PUBLIC_DOOR); } catch (e) { return Promise.reject(new Error("bad-url")); }
+    if (u.protocol !== "https:") return Promise.reject(new Error("bad-url"));
+    u.searchParams.set("action", action);
+    if (action === "submit") u.searchParams.set("p", JSON.stringify(body || {}));
+    u.searchParams.set("n", String(Date.now()));
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+    return fetch(u.toString(), { method: "GET", redirect: "follow", cache: "no-store", credentials: "omit", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error("http-" + r.status); return r.json(); },
+            function () { throw new Error("offline"); })
+      .then(function (j) {
+        if (!j || j.ok !== true) throw new Error((j && j.error) || "bad-response");
+        return j;
+      })
+      .finally(function () { clearTimeout(timer); });
+  }
+  function syncDoor(rec) {
+    if (!hasPublicDoor()) return Promise.resolve({ status: "error", error: "not_setup" });
+    if (navigator.onLine === false) return Promise.resolve({ status: "offline" });
+    if (!rec.sid) rec.sid = newSid();
+    var body = {
+      name: rec.contact.name, street: rec.contact.street, city: rec.contact.city, state: rec.contact.state,
+      zip: rec.contact.zip, phone: rec.contact.phone, email: rec.contact.email,
+      hp: rec.hp || "", sid: rec.sid, elapsed: Math.max(0, Date.now() - (rec.openedAt || Date.now()))
+    };
+    return doorRequest("submit", body).then(function () { return { status: "ok" }; }, function (err) {
+      if (err.message === "offline") return { status: "offline" };
+      return { status: "error", error: err.message === "invalid" ? "invalid" : err.message === "rate_limited" || err.message === "busy" ? err.message : "server" };
+    });
+  }
+  // rec = { contact, clientId, baseline, sid, openedAt, hp }  ->  {status:"ok"} | {status:"offline"} | {status:"error", error}
+  // Staff devices (shared key) use the Estimates v1.4 upsert. Client devices use the keyless public door.
   function syncRecord(rec) {
+    if (sheetConfigured()) return syncShared(rec);
+    return syncDoor(rec);
+  }
+  function syncShared(rec) {
     if (!sheetConfigured()) return Promise.resolve({ status: "error", error: "not_setup" });
     if (navigator.onLine === false) return Promise.resolve({ status: "offline" });
     var chain = fetchClients().then(function (l) { return { list: l }; }, function (err) {
@@ -351,7 +404,7 @@
   function enqueue(rec) { var q = loadQueue(); q.push({ rec: rec, queued: new Date().toISOString() }); storeQueue(q); }
   var flushing = false;
   function flushQueue() {
-    if (flushing || !sheetConfigured() || navigator.onLine === false || !loadQueue().length) return Promise.resolve();
+    if (flushing || !canSend() || navigator.onLine === false || !loadQueue().length) return Promise.resolve();
     flushing = true;
     function next() {
       var q = loadQueue(); if (!q.length) { flushing = false; return Promise.resolve(); }
@@ -465,8 +518,9 @@
 
   function startTransmission() {
     var openedAt = formOpenedAt || Date.now();
-    var rec = { contact: formContact(), clientId: picked ? picked.id : "", baseline: picked ? picked.snapshot : null };
-    var bot = !!F.hp.value;                                 // honeypot filled: act like it worked, send nothing
+    var rec = { contact: formContact(), clientId: picked ? picked.id : "", baseline: picked ? picked.snapshot : null,
+      sid: newSid(), openedAt: openedAt, hp: F.hp.value || "" };
+    var bot = !!rec.hp;                                     // honeypot filled: act like it worked, send nothing
     txCard.classList.remove("failed"); $("tx-fail").classList.add("hidden");
     showOverlay(tx);
     var wait = Math.max(0, MIN_ELAPSED - (Date.now() - openedAt));
@@ -475,7 +529,7 @@
       if (r.status === "ok") return hideOverlay(tx).then(function () { showDone(false); });
       if (r.status === "offline") { enqueue(rec); return hideOverlay(tx).then(function () { showDone(true); }); }
       txCard.classList.add("failed");                       // failed: keep everything typed
-      $("fail-text").textContent = r.error === "not_setup" ? t("failNotSetup") : r.error === "unauthorized" ? t("failKey") : t("failText");
+      $("fail-text").textContent = r.error === "not_setup" ? t("failNotSetup") : r.error === "unauthorized" ? t("failKey") : r.error === "rate_limited" || r.error === "busy" ? t("failRate") : r.error === "invalid" ? t("failInvalid") : t("failText");
       $("tx-fail").classList.remove("hidden");
       $("tx-retry").focus();
     });
@@ -517,8 +571,10 @@
   function runPing() {
     var my = ++pingSeq; setConn("checking");
     var t0 = Date.now();
-    var check = !sheetConfigured() || navigator.onLine === false ? Promise.resolve(false)
-      : sheetRequest("ping").then(function () { return true; }, function () { return false; });   // shared script: action=ping&key=...
+    var check = navigator.onLine === false ? Promise.resolve(false)
+      : sheetConfigured() ? sheetRequest("ping").then(function () { return true; }, function () { return false; })
+      : hasPublicDoor() ? doorRequest("ping").then(function () { return true; }, function () { return false; })
+      : Promise.resolve(false);
     check.then(function (ok) {
       setTimeout(function () { if (my === pingSeq) setConn(ok ? "ok" : "bad"); }, Math.max(0, 1500 - (Date.now() - t0)));
     });
