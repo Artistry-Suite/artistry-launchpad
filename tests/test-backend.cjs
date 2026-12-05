@@ -63,7 +63,7 @@ assert.strictEqual(env16.grid[2][8], 'Intake');
 assert.strictEqual(env16.grid[2][16], undefined); // no Q column written
 console.log('no Last Updated By column: still writes Intake in Added By');
 // filled-in copy (sheet id already in the file) also loads
-const envFilled = makeEnv(seed, { sheetId: '1NtkTNltzcimtxtY5ufXxWc3loMYSH6Fcb98RF-Xbv2s', codePath: '/workspace/artistry-suite-data/apps-script/launchpad/Code.gs' });
+const envFilled = makeEnv(seed, { codePath: '/workspace/artistry-suite-data/apps-script/launchpad/Code.gs' });
 assert.deepStrictEqual(envFilled.call({ action: 'ping' }), { ok: true });
 console.log('filled-in Code.gs (with sheet id) pings ok');
 console.log('ALL BACKEND TESTS PASSED');
