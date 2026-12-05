@@ -1,0 +1,32 @@
+// Minimal Google Apps Script mock to run apps-script/Code.gs in Node.
+const fs = require('fs'), vm = require('vm');
+function makeEnv(initialRows, opts = {}) {
+  const grid = initialRows.map(r => r.slice()); // row 0 = header
+  const formats = {};
+  const cache = new Map(), props = new Map();
+  const range = (r, c, nr = 1, nc = 1) => ({
+    getValues() { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) { const v = (grid[r - 1 + i] || [])[c - 1 + j]; row.push(v === undefined ? '' : v); } out.push(row); } return out; },
+    setValues(vals) { vals.forEach((row, i) => row.forEach((v, j) => { while (grid.length < r + i) grid.push([]); grid[r - 1 + i][c - 1 + j] = v; })); return this; },
+    setValue(v) { if (typeof v === 'string' && v.startsWith('=')) throw new Error('FORMULA WRITTEN: ' + v); return this.setValues([[v]]); },
+    setNumberFormat(f) { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) formats[(r + i) + ':' + (c + j)] = f; return this; },
+    setNumberFormats(fs_) { fs_.forEach((row, i) => row.forEach((f, j) => formats[(r + i) + ':' + (c + j)] = f)); return this; },
+  });
+  const sheet = { getLastRow() { let n = grid.length; while (n > 0 && !(grid[n - 1] || []).some(v => v !== '' && v !== undefined)) n--; return n; }, getRange: range };
+  const fmtDate = (d, tz, f) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d).reduce((a, x) => (a[x.type] = x.value, a), {}); return f.replace('yyyy', p.year).replace('MM', p.month).replace('dd', p.day); };
+  const ctx = {
+    console, JSON, Date, Math, Number, String, Object, isFinite, parseInt,
+    SpreadsheetApp: { openById(id) { if (opts.sheetId && id !== opts.sheetId) throw new Error('bad id'); return { getSheetByName: n => n === 'Clients' ? sheet : null }; }, getActiveSpreadsheet: () => null },
+    CacheService: { getScriptCache: () => ({ get: k => cache.has(k) ? cache.get(k) : null, put: (k, v) => cache.set(k, v) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.has(k) ? props.get(k) : null, setProperty: (k, v) => props.set(k, v), getProperties: () => Object.fromEntries(props), deleteProperty: k => props.delete(k) }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
+    Utilities: { formatDate: fmtDate },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
+  };
+  vm.createContext(ctx);
+  let code = fs.readFileSync(opts.codePath || require('path').join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
+  if (opts.sheetId) code = code.replace("var SHEET_ID = '';", `var SHEET_ID = '${opts.sheetId}';`);
+  vm.runInContext(code, ctx);
+  const call = (params) => JSON.parse(ctx.doGet({ parameter: params }).s);
+  return { ctx, grid, formats, cache, props, call, resetRate: () => cache.delete('lp_rate') };
+}
+module.exports = { makeEnv };
