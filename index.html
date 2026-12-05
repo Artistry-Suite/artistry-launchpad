@@ -70,14 +70,13 @@
         </div>
       </div>
 
-      <label class="lbl second" for="f-phone" data-i18n="phone">Phone</label>
-      <input class="field" id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" maxlength="30" data-i18n-ph="phonePh" placeholder="(561) 555-0123">
-      <p class="hint warn hidden" id="e-phone" data-i18n="errPhone">That phone number looks short.</p>
+      <label class="lbl second" for="f-phone"><span data-i18n="phone">Phone</span> <span class="req" aria-hidden="true">*</span></label>
+      <input class="field" id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" maxlength="30" data-i18n-ph="phonePh" placeholder="561-555-0123" required aria-required="true">
+      <p class="hint bad hidden" id="e-phone" data-i18n="errPhone">Please enter a 10-digit U.S. mobile number, for example 561-555-0123.</p>
 
-      <label class="lbl second" for="f-email" data-i18n="email">Email</label>
-      <input class="field" id="f-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="120" data-i18n-ph="emailPh" placeholder="e.g. jane@email.com">
-      <p class="hint warn hidden" id="e-email" data-i18n="errEmail">That email doesn't look right.</p>
-      <p class="hint" id="contact-hint" data-i18n="contactHint">A phone number or an email is needed so we can reach you.</p>
+      <label class="lbl second" for="f-email"><span data-i18n="email">Email</span> <span class="req" aria-hidden="true">*</span></label>
+      <input class="field" id="f-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="120" data-i18n-ph="emailPh" placeholder="e.g. jane@email.com" required aria-required="true">
+      <p class="hint bad hidden" id="e-email" data-i18n="errEmail">Please enter a valid email, for example jane@email.com.</p>
 
       <div class="hp-wrap" aria-hidden="true">
         <label for="f-hp">Leave this empty</label>
@@ -120,7 +119,7 @@
         <p class="hint" id="sheet-status"></p>
       </div>
     </section>
-    <p class="version" id="version-label">Artistry Launchpad · v1.3</p>
+    <p class="version" id="version-label">Artistry Launchpad · v1.4</p>
   </div>
   </div>
 
@@ -136,7 +135,7 @@
     <button type="button" class="gear" id="go-settings" data-sound="none" data-i18n-aria="settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.5 7.5 0 0 0 .06-.94 7.5 7.5 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.8c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
     </button>
-    <p class="start-version" id="start-version">v1.3</p>
+    <p class="start-version" id="start-version">v1.4</p>
   </div>
 
   <!-- ===================== TRANSMISSION ===================== -->

@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.3";
+  var APP_VERSION = "v1.4";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -22,13 +22,13 @@
       intro: "Tell us where the project is and how to reach you. It takes about a minute.",
       clientName: "Name", namePh: "e.g. John Smith", street: "Street", streetPh: "e.g. 123 Green Ave", sugAttrib: "Suggestions: Photon · © OpenStreetMap contributors",
       city: "City", cityPh: "e.g. Palm Beach Gardens", state: "State", statePh: "FL", zip: "Zip", zipPh: "33410",
-      phone: "Phone", phonePh: "(561) 555-0123", email: "Email", emailPh: "e.g. jane@email.com",
+      phone: "Phone", phonePh: "561-555-0123", email: "Email", emailPh: "e.g. jane@email.com",
       errName: "Please enter your name.", errStreet: "Please enter the house number and street.",
       errCity: "Please enter the city.", errState: "2 letters, e.g. FL", errZip: "5 digits (or 9 with a dash)",
-      errPhone: "That phone number looks short.", errEmail: "That email doesn't look right.",
+      errPhone: "Please enter a 10-digit U.S. mobile number, for example 561-555-0123.", errEmail: "Please enter a valid email, for example jane@email.com.",
       warnNote: "You can still submit.",
-      contactHint: "A phone number or an email is needed so we can reach you.",
-      contactNeed: "Please add a phone number or an email so we can reach you.",
+      contactHint: "",
+      contactNeed: "",
       submit: "Submit", language: "Language", appearance: "Appearance", dark: "Dark", light: "Light",
       connection: "Connection", checking: "Checking…", connected: "Connected", notConnected: "Not connected",
       sheetTitle: "Client list connection", sheetD: "Shared with other Artistry apps on this device.",
@@ -56,13 +56,13 @@
       intro: "Díganos dónde es el proyecto y cómo comunicarnos con usted. Toma alrededor de un minuto.",
       clientName: "Nombre", namePh: "ej. Juan Pérez", street: "Calle", streetPh: "ej. 123 Green Ave", sugAttrib: "Sugerencias: Photon · © colaboradores de OpenStreetMap",
       city: "Ciudad", cityPh: "ej. Palm Beach Gardens", state: "Estado", statePh: "FL", zip: "Código postal", zipPh: "33410",
-      phone: "Teléfono", phonePh: "(561) 555-0123", email: "Correo electrónico", emailPh: "ej. ana@correo.com",
+      phone: "Teléfono", phonePh: "561-555-0123", email: "Correo electrónico", emailPh: "ej. ana@correo.com",
       errName: "Por favor escriba su nombre.", errStreet: "Por favor escriba el número y la calle.",
       errCity: "Por favor escriba la ciudad.", errState: "2 letras, ej. FL", errZip: "5 dígitos (o 9 con un guion)",
-      errPhone: "Ese teléfono se ve corto.", errEmail: "Ese correo no se ve bien.",
+      errPhone: "Por favor escriba un celular de 10 dígitos de EE. UU., por ejemplo 561-555-0123.", errEmail: "Por favor escriba un correo válido, por ejemplo ana@correo.com.",
       warnNote: "Aun así puede enviar.",
-      contactHint: "Necesitamos un teléfono o un correo electrónico para comunicarnos con usted.",
-      contactNeed: "Por favor agregue un teléfono o un correo electrónico para comunicarnos con usted.",
+      contactHint: "",
+      contactNeed: "",
       submit: "Enviar", language: "Idioma", appearance: "Apariencia", dark: "Oscuro", light: "Claro",
       connection: "Conexión", checking: "Verificando…", connected: "Conectado", notConnected: "Sin conexión",
       sheetTitle: "Conexión de la lista de clientes", sheetD: "Compartida con otras apps de Artistry en este dispositivo.",
@@ -111,7 +111,7 @@
   function staffMode() { return sheetConfigured() || /(^|[#&])setup\b/.test(location.hash); }
 
   /* ---------------- sound (same files and approach as Artistry Estimates / Templates) ---------------- */
-  var audioCtx = null, buffers = { click: null, coin: null }, soundsLoaded = false, htmlAudio = {};
+  var audioCtx = null, buffers = { click: null }, soundsLoaded = false, htmlAudio = {};
   function getCtx() { var C = window.AudioContext || window.webkitAudioContext; if (!C) return null; if (!audioCtx) { try { audioCtx = new C(); } catch (e) { return null; } } return audioCtx; }
   function decode(ctx, data) {
     return new Promise(function (res, rej) {
@@ -124,7 +124,7 @@
   function loadSounds() {
     if (soundsLoaded) return; soundsLoaded = true;
     var ctx = getCtx();
-    ["click", "coin"].forEach(function (n) {
+    ["click"].forEach(function (n) {
       try { var a = new Audio("./sounds/" + n + ".mp3"); a.preload = "auto"; htmlAudio[n] = a; } catch (e) {}
       if (!ctx) return;
       fetch("./sounds/" + n + ".mp3").then(function (r) { return r.arrayBuffer(); })
@@ -212,31 +212,51 @@
   function digits(v) { return String(v || "").replace(/\D/g, ""); }
   function looksLikeEmail(v) { v = clean(v); return v.length <= 120 && /^[^\s@=+]+@[^\s@]+\.[A-Za-z]{2,}$/.test(v); }
   function looksLikeZip(v) { return /^\d{5}(-\d{4})?$|^\d{9}$/.test(clean(v)); }
-  function looksLikePhone(v) { return digits(v).length >= 10; }
+  // US mobile: strip a leading 1 / +1, then require exactly 10 digits. Stored as 561-555-0100,
+  // the same text format the public-door script and the formatted rows on the Clients tab already use.
+  function nationalDigits(v) {
+    var d = String(v || "").replace(/\D/g, "");
+    if (d.length >= 11 && d.charAt(0) === "1") d = d.slice(1);
+    return d.slice(0, 10);
+  }
+  function formatPhone(v) {
+    var d = nationalDigits(v);
+    if (!d.length) return "";
+    if (d.length < 4) return d;
+    if (d.length < 7) return d.slice(0, 3) + "-" + d.slice(3);
+    return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6);
+  }
+  function looksLikePhone(v) { return nationalDigits(v).length === 10; }
+  function applyPhoneFormat(el) {
+    var start = el.selectionStart, before = (el.value || "").slice(0, start);
+    var bd = before.replace(/\D/g, "");
+    if (bd.length >= 11 && bd.charAt(0) === "1") bd = bd.slice(1);
+    bd = bd.slice(0, 10);
+    var next = formatPhone(el.value);
+    if (next === el.value) return;
+    el.value = next;
+    var pos = 0, seen = 0;
+    while (pos < next.length && seen < bd.length) { if (/\d/.test(next.charAt(pos))) seen++; pos++; }
+    try { el.setSelectionRange(pos, pos); } catch (e) {}
+  }
   var REQ = {
     name: function (v) { v = clean(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v); },
     street: function (v) { v = clean(v); return v.length >= 3 && /\d/.test(v) && /[A-Za-zÀ-ÿ]/.test(v); },
     city: function (v) { v = clean(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v); },
     state: function (v) { return /^[A-Za-z]{2}$/.test(clean(v)); },
-    zip: looksLikeZip
+    zip: looksLikeZip,
+    phone: looksLikePhone,
+    email: looksLikeEmail
   };
-  function contactOk() { return (clean(F.phone.value) && looksLikePhone(F.phone.value)) || (clean(F.email.value) && looksLikeEmail(F.email.value)); }
   function validate() {
     var all = true;
     Object.keys(REQ).forEach(function (k) {
       var ok = REQ[k](F[k].value); if (!ok) all = false;
       var show = !ok && (touched[k] || triedSubmit);
-      $("e-" + k).classList.toggle("hidden", !show); F[k].classList.toggle("need", show);
+      $("e-" + k).classList.toggle("hidden", !show);
+      F[k].classList.toggle("need", show);
+      F[k].classList.remove("warnfield");
     });
-    // Phone and email: a bad one only warns (it never blocks); at least one good way to reach the client is needed.
-    [["phone", looksLikePhone], ["email", looksLikeEmail]].forEach(function (p) {
-      var v = clean(F[p[0]].value), bad = !!v && !p[1](v), show = bad && (touched[p[0]] || triedSubmit);
-      $("e-" + p[0]).classList.toggle("hidden", !show); F[p[0]].classList.toggle("warnfield", show);
-    });
-    var contact = !!contactOk(); if (!contact) all = false;
-    var ch = $("contact-hint"), needMsg = !contact && (touched.phone || touched.email || triedSubmit);
-    ch.textContent = needMsg ? t("contactNeed") : t("contactHint");
-    ch.classList.toggle("warn", needMsg);
     if (!sending) btn.disabled = !all;
     return all;
   }
@@ -244,9 +264,11 @@
     F[k].addEventListener("input", function () {
       if (k === "zip") { var z = F.zip.value.replace(/[^\d-]/g, "").slice(0, 10); if (z !== F.zip.value) F.zip.value = z; }
       if (k === "state") { var s = F.state.value.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase(); if (s !== F.state.value) F.state.value = s; }
+      if (k === "phone") applyPhoneFormat(F.phone);
       validate();
     });
-    F[k].addEventListener("blur", function () { touched[k] = true; validate(); });
+    F[k].addEventListener("change", function () { if (k === "phone") { applyPhoneFormat(F.phone); validate(); } });
+    F[k].addEventListener("blur", function () { if (k === "phone") applyPhoneFormat(F.phone); touched[k] = true; validate(); });
   });
 
   /* ---------------- address suggestions (same approach as Artistry Route: Photon, free, no key) ----------------
@@ -334,14 +356,19 @@
   function snapshot(src) {
     src = src || {};
     return { name: safe(src.name), street: safe(src.street), city: safe(src.city), state: clean(src.state).toUpperCase(),
-      zip: clean(src.zip), phone: clean(src.phone), email: clean(src.email).toLowerCase() };
+      zip: clean(src.zip), phone: formatPhone(src.phone), email: clean(src.email).toLowerCase() };
   }
   function formContact() {
     var o = {}; FIELDS.forEach(function (k) { o[k] = F[k].value; }); return snapshot(o);
   }
   function fillContact(src) {
     src = src || {};
-    FIELDS.forEach(function (k) { F[k].value = k === "state" ? String(src[k] || "FL").toUpperCase() || "FL" : String(src[k] || ""); });
+    FIELDS.forEach(function (k) {
+      var v = String(src[k] || "");
+      if (k === "state") v = (v || "FL").toUpperCase() || "FL";
+      if (k === "phone") v = formatPhone(v);
+      F[k].value = v;
+    });
     validate();
   }
   function newSid() {
@@ -636,7 +663,6 @@
     triedSubmit = true;
     if (!validate()) return;
     sending = true; btn.disabled = true;      // lock right away; stays grey for the whole sequence
-    playSound("coin");                        // inside the tap, so iOS plays it
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     startTransmission();
   });

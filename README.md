@@ -6,8 +6,7 @@ address, phone and email; the entry goes to the **Clients** tab of the Artistry 
 
 Live (v1.0, unchanged until Victor approves the preview): https://artistry-suite.github.io/artistry-launchpad/
 
-- Same look as Artistry Estimates / Templates: theme copied from Estimates `style.css`, the same `sounds/coin.mp3`
-  (played on Submit) and `sounds/click.mp3`, and the same icons.
+- Same look as Artistry Estimates / Templates: theme copied from Estimates `style.css`, the same `sounds/click.mp3`, and the same icons. The coin sound on Submit was removed in v1.4.
 - **Two connection paths (v1.2):**
   - **Clients** (no private key on the phone) send through a keyless, add-only "public door" Apps Script
     (`apps-script/Code.gs`, Victor deploys it with the five steps in `apps-script/SETUP.md`). The `/exec` URL goes in
