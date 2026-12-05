@@ -35,9 +35,18 @@
       <h2 data-i18n="yourInfo">Your information</h2>
       <p class="intro" data-i18n="intro">Tell us where the project is and how to reach you. It takes about a minute.</p>
 
+      <button type="button" class="ghost small pick hidden" id="pick-btn"><span data-i18n="pickClient">Pick client from list</span></button>
+      <div id="pick-panel" class="pick-panel hidden">
+        <input class="field" id="pick-search" type="search" autocomplete="off" autocapitalize="off" data-i18n-ph="pickSearchPh" placeholder="Search by name, street or city">
+        <p class="hint" id="pick-status"></p>
+        <div id="pick-list" class="pick-list"></div>
+        <button type="button" class="ghost small" id="pick-close" data-i18n="close">Close</button>
+      </div>
+      <p class="hint hidden" id="linked"></p>
+
       <label class="lbl" for="f-name" data-i18n="clientName">Client Name</label>
       <input class="field" id="f-name" name="name" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="next" maxlength="80" data-i18n-ph="namePh" placeholder="e.g. John Smith" required>
-      <p class="hint bad hidden" id="e-name" data-i18n="errName">Please enter your full name.</p>
+      <p class="hint bad hidden" id="e-name" data-i18n="errName">Please enter your name.</p>
 
       <label class="lbl second" for="f-street" data-i18n="street">Street Address</label>
       <input class="field" id="f-street" name="street" type="text" autocomplete="address-line1" autocapitalize="words" enterkeyhint="next" maxlength="120" data-i18n-ph="streetPh" placeholder="e.g. 123 Green Ave" required>
@@ -50,23 +59,23 @@
       <div class="grid2">
         <div>
           <label class="lbl second" for="f-state" data-i18n="state">State</label>
-          <input class="field" id="f-state" name="state" type="text" autocomplete="address-level1" autocapitalize="characters" enterkeyhint="next" maxlength="2" value="FL" required>
+          <input class="field" id="f-state" name="state" type="text" autocomplete="address-level1" autocapitalize="characters" enterkeyhint="next" maxlength="2" data-i18n-ph="statePh" placeholder="FL" required>
           <p class="hint bad hidden" id="e-state" data-i18n="errState">2 letters, e.g. FL</p>
         </div>
         <div>
           <label class="lbl second" for="f-zip" data-i18n="zip">Zip</label>
-          <input class="field" id="f-zip" name="zip" type="text" inputmode="numeric" autocomplete="postal-code" enterkeyhint="next" maxlength="5" pattern="[0-9]*" data-i18n-ph="zipPh" placeholder="33410" required>
-          <p class="hint bad hidden" id="e-zip" data-i18n="errZip">5 digits</p>
+          <input class="field" id="f-zip" name="zip" type="text" inputmode="numeric" autocomplete="postal-code" enterkeyhint="next" maxlength="10" data-i18n-ph="zipPh" placeholder="33410" required>
+          <p class="hint bad hidden" id="e-zip" data-i18n="errZip">5 digits (or 9 with a dash)</p>
         </div>
       </div>
 
       <label class="lbl second" for="f-phone" data-i18n="phone">Phone</label>
-      <input class="field" id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" maxlength="16" data-i18n-ph="phonePh" placeholder="(561) 555-0123">
-      <p class="hint bad hidden" id="e-phone" data-i18n="errPhone">Please enter a 10-digit phone number.</p>
+      <input class="field" id="f-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" maxlength="30" data-i18n-ph="phonePh" placeholder="(561) 555-0123">
+      <p class="hint warn hidden" id="e-phone" data-i18n="errPhone">That phone number looks short.</p>
 
       <label class="lbl second" for="f-email" data-i18n="email">Email</label>
       <input class="field" id="f-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="done" maxlength="120" data-i18n-ph="emailPh" placeholder="e.g. jane@email.com">
-      <p class="hint bad hidden" id="e-email" data-i18n="errEmail">Please check the email address.</p>
+      <p class="hint warn hidden" id="e-email" data-i18n="errEmail">That email doesn't look right.</p>
       <p class="hint" id="contact-hint" data-i18n="contactHint">A phone number or an email is needed so we can reach you.</p>
 
       <div class="hp-wrap" aria-hidden="true">
@@ -98,6 +107,16 @@
           <span class="bulb" aria-hidden="true"></span>
           <span id="conn-text" data-i18n="checking">Checking…</span>
         </div>
+      </div>
+      <div class="set-row hidden" id="sheet-box">
+        <p class="t" data-i18n="sheetTitle">Client list connection</p>
+        <p class="d" data-i18n="sheetD">Shared with other Artistry apps on this device.</p>
+        <label class="lbl" for="sheet-url" data-i18n="sheetUrl">Connection URL</label>
+        <input class="field" id="sheet-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec">
+        <label class="lbl second" for="sheet-key" data-i18n="sheetKey">Private key</label>
+        <input class="field" id="sheet-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" data-i18n-ph="sheetKeyPh" placeholder="Paste your key">
+        <button type="button" class="primary" id="sheet-test" data-i18n="testConn">Test connection</button>
+        <p class="hint" id="sheet-status"></p>
       </div>
     </section>
     <p class="version" id="version-label">Artistry Launchpad · v1.0</p>
@@ -144,7 +163,6 @@
     </div>
   </div>
 
-  <script src="config.js"></script>
-  <script src="app.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>

@@ -396,3 +396,15 @@ body.light .bar-row.complete .pct { color: #1e7d3a; }
 }
 @media (prefers-reduced-motion: reduce) { .overlay, .check, .view { transition: none; animation: none; } }
 html.light { background: #eef2ee; }
+
+/* shared-client-list additions (picker styles as in Artistry Estimates) */
+.pick { margin: 0 0 12px; }
+.ghost.small { min-height: 42px; padding: 10px; font-size: 15px; }
+.pick-panel { border: 1px solid var(--accent-2); border-radius: 12px; padding: 10px; margin-bottom: 12px; }
+.pick-list { max-height: 260px; overflow-y: auto; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; }
+.pick-item { display: flex; flex-direction: column; align-items: flex-start; text-align: left; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--btn-border); background: var(--btn-bg); color: var(--text); cursor: pointer; }
+.pick-item .pn { font-weight: 700; font-size: 15px; }
+.pick-item .pa { font-size: 13px; color: var(--muted-text); margin-top: 2px; }
+.empty { color: var(--muted-text); font-style: italic; padding: 14px 2px 4px; }
+.field.warnfield { border-color: var(--gold); }
+#sheet-box .primary { margin-top: 12px; }

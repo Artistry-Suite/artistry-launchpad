@@ -1,67 +1,104 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.0";
+  var APP_VERSION = "v1.1";
   var SETTINGS_KEY = "lp-settings";
-  var QUEUE_KEY = "lp-queue";
-  var MIN_ELAPSED = 4500;           // never send sooner than this after the form opened (server drops < 4 s)
-  var ENDPOINT = ((window.LAUNCHPAD_CONFIG || {}).endpoint || "").trim();
+  var QUEUE_KEY = "lp-sheet-queue";
+  var CACHE_KEY = "lp-clients";
+  var SUITE_CONN_KEY = "artistry-suite-connection";   // shared with Estimates and the other Artistry apps
+  var APP_NAME = "Intake";                            // addedBy / updatedBy
+  var MIN_ELAPSED = 4500;                             // the popup always plays at least this long after the form opened
 
   function $(id) { return document.getElementById(id); }
+  function escapeHtml(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 
   /* ---------------- text ---------------- */
   var UI = {
     en: {
       home: "Home", enterData: "Enter Data", settings: "Settings", yourInfo: "Your information",
       intro: "Tell us where the project is and how to reach you. It takes about a minute.",
-      clientName: "Client Name", namePh: "e.g. John Smith", street: "Street Address", streetPh: "e.g. 123 Green Ave",
-      city: "City", cityPh: "e.g. Palm Beach Gardens", state: "State", zip: "Zip", zipPh: "33410",
+      clientName: "Name", namePh: "e.g. John Smith", street: "Street", streetPh: "e.g. 123 Green Ave",
+      city: "City", cityPh: "e.g. Palm Beach Gardens", state: "State", statePh: "FL", zip: "Zip", zipPh: "33410",
       phone: "Phone", phonePh: "(561) 555-0123", email: "Email", emailPh: "e.g. jane@email.com",
-      errName: "Please enter your full name.", errStreet: "Please enter the house number and street.",
-      errCity: "Please enter the city.", errState: "2 letters, e.g. FL", errZip: "5 digits",
-      errPhone: "Please enter a 10-digit phone number.", errEmail: "Please check the email address.",
+      errName: "Please enter your name.", errStreet: "Please enter the house number and street.",
+      errCity: "Please enter the city.", errState: "2 letters, e.g. FL", errZip: "5 digits (or 9 with a dash)",
+      errPhone: "That phone number looks short.", errEmail: "That email doesn't look right.",
+      warnNote: "You can still submit.",
       contactHint: "A phone number or an email is needed so we can reach you.",
       contactNeed: "Please add a phone number or an email so we can reach you.",
       submit: "Submit", language: "Language", appearance: "Appearance", dark: "Dark", light: "Light",
       connection: "Connection", checking: "Checking…", connected: "Connected", notConnected: "Not connected",
+      sheetTitle: "Client list connection", sheetD: "Shared with other Artistry apps on this device.",
+      sheetUrl: "Connection URL", sheetKey: "Private key", sheetKeyPh: "Paste your key", testConn: "Test connection",
+      testOk: "Connected. {n} clients found.", testBad: "Could not connect. Check the URL and your connection.",
+      testKey: "The key doesn't match. Check it and try again.",
       transmitting: "Secure transmission", b1: "Connecting to servers", b2: "Securing encryption",
       b3: "Sending private data", b4: "Closing secure channel",
       failed: "Transmission failed", failText: "Your information was not sent. Nothing you typed was lost.",
-      failRate: "Our system is busy right now. Please try again in a few minutes. Nothing you typed was lost.",
-      failInvalid: "Something in the form doesn't look right. Please check it and try again.",
+      failNotSetup: "This device isn't connected to the client list yet, so nothing was sent. Nothing you typed was lost.",
+      failKey: "The connection key was not accepted. Nothing you typed was lost.",
       tryAgain: "Try again", back: "Back to form",
       success: "Successful Transmission", thanks: "Thanks! Artistry Pavers will reach out soon to schedule your visit.",
       queuedTitle: "Saved on this device",
-      queuedText: "There's no connection right now. Your information will send automatically as soon as you're back online. If you close this page, just open the link again later."
+      queuedText: "There's no connection right now. Your information will send automatically as soon as you're back online. If you close this page, just open the link again later.",
+      pickClient: "Pick client from list", pickSearchPh: "Search by name, street or city", close: "Close",
+      pickLoading: "Loading clients…", pickNone: "No client matches.", pickEmpty: "The list is empty.",
+      pickCached: "Offline. Showing the copy saved on this device from {when}.", pickPicked: "Client picked. Changes update that client.",
+      linked: "Linked to {id}"
     },
     es: {
       home: "Inicio", enterData: "Ingresar datos", settings: "Ajustes", yourInfo: "Su información",
       intro: "Díganos dónde es el proyecto y cómo comunicarnos con usted. Toma alrededor de un minuto.",
-      clientName: "Nombre del cliente", namePh: "ej. Juan Pérez", street: "Dirección", streetPh: "ej. 123 Green Ave",
-      city: "Ciudad", cityPh: "ej. Palm Beach Gardens", state: "Estado", zip: "Código postal", zipPh: "33410",
+      clientName: "Nombre", namePh: "ej. Juan Pérez", street: "Calle", streetPh: "ej. 123 Green Ave",
+      city: "Ciudad", cityPh: "ej. Palm Beach Gardens", state: "Estado", statePh: "FL", zip: "Código postal", zipPh: "33410",
       phone: "Teléfono", phonePh: "(561) 555-0123", email: "Correo electrónico", emailPh: "ej. ana@correo.com",
-      errName: "Por favor escriba su nombre completo.", errStreet: "Por favor escriba el número y la calle.",
-      errCity: "Por favor escriba la ciudad.", errState: "2 letras, ej. FL", errZip: "5 dígitos",
-      errPhone: "Por favor escriba un teléfono de 10 dígitos.", errEmail: "Por favor revise el correo electrónico.",
+      errName: "Por favor escriba su nombre.", errStreet: "Por favor escriba el número y la calle.",
+      errCity: "Por favor escriba la ciudad.", errState: "2 letras, ej. FL", errZip: "5 dígitos (o 9 con un guion)",
+      errPhone: "Ese teléfono se ve corto.", errEmail: "Ese correo no se ve bien.",
+      warnNote: "Aun así puede enviar.",
       contactHint: "Necesitamos un teléfono o un correo electrónico para comunicarnos con usted.",
       contactNeed: "Por favor agregue un teléfono o un correo electrónico para comunicarnos con usted.",
       submit: "Enviar", language: "Idioma", appearance: "Apariencia", dark: "Oscuro", light: "Claro",
       connection: "Conexión", checking: "Verificando…", connected: "Conectado", notConnected: "Sin conexión",
+      sheetTitle: "Conexión de la lista de clientes", sheetD: "Compartida con otras apps de Artistry en este dispositivo.",
+      sheetUrl: "URL de conexión", sheetKey: "Clave privada", sheetKeyPh: "Pegue su clave", testConn: "Probar conexión",
+      testOk: "Conectado. {n} clientes encontrados.", testBad: "No se pudo conectar. Revise la URL y su conexión.",
+      testKey: "La clave no coincide. Revísela e intente de nuevo.",
       transmitting: "Transmisión segura", b1: "Conectando con los servidores", b2: "Asegurando el cifrado",
       b3: "Enviando datos privados", b4: "Cerrando el canal seguro",
       failed: "Transmisión fallida", failText: "Su información no se envió. No se perdió nada de lo que escribió.",
-      failRate: "Nuestro sistema está ocupado. Por favor intente de nuevo en unos minutos. No se perdió nada de lo que escribió.",
-      failInvalid: "Algo en el formulario no se ve bien. Por favor revíselo e intente de nuevo.",
+      failNotSetup: "Este dispositivo aún no está conectado a la lista de clientes, así que no se envió nada. No se perdió nada de lo que escribió.",
+      failKey: "No se aceptó la clave de conexión. No se perdió nada de lo que escribió.",
       tryAgain: "Intentar de nuevo", back: "Volver al formulario",
       success: "Transmisión exitosa", thanks: "¡Gracias! Artistry Pavers se comunicará pronto para programar su visita.",
       queuedTitle: "Guardado en este dispositivo",
-      queuedText: "No hay conexión en este momento. Su información se enviará automáticamente cuando vuelva a tener conexión. Si cierra esta página, abra el enlace de nuevo más tarde."
+      queuedText: "No hay conexión en este momento. Su información se enviará automáticamente cuando vuelva a tener conexión. Si cierra esta página, abra el enlace de nuevo más tarde.",
+      pickClient: "Elegir cliente de la lista", pickSearchPh: "Buscar por nombre, calle o ciudad", close: "Cerrar",
+      pickLoading: "Cargando clientes…", pickNone: "Ningún cliente coincide.", pickEmpty: "La lista está vacía.",
+      pickCached: "Sin conexión. Mostrando la copia guardada en este dispositivo del {when}.", pickPicked: "Cliente elegido. Los cambios actualizan a ese cliente.",
+      linked: "Vinculado a {id}"
     }
   };
 
+  function fmt(s, vars) { return String(s).replace(/\{(\w+)\}/g, function (m, k) { return vars && vars[k] != null ? vars[k] : m; }); }
   var settings = { lang: /^es\b/i.test(navigator.language || "") ? "es" : "en", theme: "dark" };
   try { var s0 = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null"); if (s0) { if (s0.lang === "en" || s0.lang === "es") settings.lang = s0.lang; if (s0.theme === "dark" || s0.theme === "light") settings.theme = s0.theme; } } catch (e) {}
-  function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
-  function t(k) { var tb = UI[settings.lang] || UI.en; return tb[k] != null ? tb[k] : (UI.en[k] != null ? UI.en[k] : k); }
+  function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ lang: settings.lang, theme: settings.theme })); } catch (e) {} }
+  function t(k, vars) { var tb = UI[settings.lang] || UI.en; return fmt(tb[k] != null ? tb[k] : (UI.en[k] != null ? UI.en[k] : k), vars); }
+
+  /* ---------------- shared connection (same key and shape as Artistry Estimates v1.4) ---------------- */
+  // Stored only on this device, never in the code or repo. Clients' phones have none, so they cannot read or write the list.
+  var conn = { url: "", key: "" };
+  function readSharedConnection() {
+    try {
+      var c = JSON.parse(localStorage.getItem(SUITE_CONN_KEY) || "null");
+      if (c && typeof c === "object") { conn.url = String(c.url || ""); conn.key = String(c.key || ""); }
+    } catch (e) {}
+  }
+  function writeSharedConnection() { try { localStorage.setItem(SUITE_CONN_KEY, JSON.stringify({ url: conn.url, key: conn.key })); } catch (e) {} }
+  readSharedConnection();
+  function sheetConfigured() { return !!(conn.url && conn.key); }
+  // The setup fields are not shown to clients: only on a device that already has a saved connection, or when Victor opens the link ending in #setup once.
+  function staffMode() { return sheetConfigured() || /(^|[#&])setup\b/.test(location.hash); }
 
   /* ---------------- sound (same files and approach as Artistry Estimates / Templates) ---------------- */
   var audioCtx = null, buffers = { click: null, coin: null }, soundsLoaded = false, htmlAudio = {};
@@ -152,136 +189,222 @@
     }
   });
 
+
   /* ---------------- form ---------------- */
+  var FIELDS = ["name", "street", "city", "state", "zip", "phone", "email"];
   var F = { name: $("f-name"), street: $("f-street"), city: $("f-city"), state: $("f-state"), zip: $("f-zip"), phone: $("f-phone"), email: $("f-email"), hp: $("f-hp") };
   var btn = $("submit-btn");
-  var touched = {}, formOpenedAt = 0, sid = null, sending = false, triedSubmit = false;
-  function newSid() {
-    var a = new Uint8Array(12);
-    try { crypto.getRandomValues(a); } catch (e) { for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256); }
-    return Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
-  }
-  function onFormShown() { if (!formOpenedAt) formOpenedAt = Date.now(); validate(); }
+  var touched = {}, formOpenedAt = 0, sending = false, triedSubmit = false, picked = null;
+  function onFormShown() { if (!formOpenedAt) formOpenedAt = Date.now(); renderPickBtn(); validate(); }
 
   function clean(v) { return String(v || "").replace(/\s+/g, " ").trim(); }
-  function phoneDigits(v) { var d = String(v || "").replace(/\D/g, ""); if (d.length === 11 && d.charAt(0) === "1") d = d.slice(1); return d; }
-  var RX = {
-    name: function (v) { v = clean(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v) && !/^[=+\-@]/.test(v); },
-    street: function (v) { v = clean(v); return v.length >= 3 && /\d/.test(v) && /[A-Za-zÀ-ÿ]/.test(v) && !/^[=+\-@]/.test(v); },
-    city: function (v) { v = clean(v); return v.length >= 2 && /^[A-Za-zÀ-ÿ .'\-]+$/.test(v); },
+  function safe(v) { return clean(v).replace(/^[=+\-@\t\r]+/, "").trim(); }   // a value must never start like a spreadsheet formula
+  function digits(v) { return String(v || "").replace(/\D/g, ""); }
+  function looksLikeEmail(v) { v = clean(v); return v.length <= 120 && /^[^\s@=+]+@[^\s@]+\.[A-Za-z]{2,}$/.test(v); }
+  function looksLikeZip(v) { return /^\d{5}(-\d{4})?$|^\d{9}$/.test(clean(v)); }
+  function looksLikePhone(v) { return digits(v).length >= 10; }
+  var REQ = {
+    name: function (v) { v = clean(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v); },
+    street: function (v) { v = clean(v); return v.length >= 3 && /\d/.test(v) && /[A-Za-zÀ-ÿ]/.test(v); },
+    city: function (v) { v = clean(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v); },
     state: function (v) { return /^[A-Za-z]{2}$/.test(clean(v)); },
-    zip: function (v) { return /^\d{5}$/.test(clean(v)); },
-    phone: function (v) { if (!clean(v)) return true; return /^[2-9]\d{2}[2-9]\d{6}$/.test(phoneDigits(v)); },
-    email: function (v) { v = clean(v); if (!v) return true; return v.length <= 120 && /^[^\s@=+]+@[^\s@]+\.[A-Za-z]{2,}$/.test(v); }
+    zip: looksLikeZip
   };
-  function fieldOk(k) { return RX[k](F[k].value); }
-  function hasContact() { return !!(clean(F.phone.value) || clean(F.email.value)); }
+  function contactOk() { return (clean(F.phone.value) && looksLikePhone(F.phone.value)) || (clean(F.email.value) && looksLikeEmail(F.email.value)); }
   function validate() {
     var all = true;
-    Object.keys(RX).forEach(function (k) {
-      var ok = fieldOk(k); if (!ok) all = false;
+    Object.keys(REQ).forEach(function (k) {
+      var ok = REQ[k](F[k].value); if (!ok) all = false;
       var show = !ok && (touched[k] || triedSubmit);
-      $("e-" + k).classList.toggle("hidden", !show);
-      F[k].classList.toggle("need", show);
+      $("e-" + k).classList.toggle("hidden", !show); F[k].classList.toggle("need", show);
     });
-    var contact = hasContact(); if (!contact) all = false;
-    var ch = $("contact-hint");
-    var needMsg = !contact && (touched.phone && touched.email);
+    // Phone and email: a bad one only warns (it never blocks); at least one good way to reach the client is needed.
+    [["phone", looksLikePhone], ["email", looksLikeEmail]].forEach(function (p) {
+      var v = clean(F[p[0]].value), bad = !!v && !p[1](v), show = bad && (touched[p[0]] || triedSubmit);
+      $("e-" + p[0]).classList.toggle("hidden", !show); F[p[0]].classList.toggle("warnfield", show);
+    });
+    var contact = !!contactOk(); if (!contact) all = false;
+    var ch = $("contact-hint"), needMsg = !contact && (touched.phone || touched.email || triedSubmit);
     ch.textContent = needMsg ? t("contactNeed") : t("contactHint");
     ch.classList.toggle("warn", needMsg);
     if (!sending) btn.disabled = !all;
     return all;
   }
-  function formatPhone(v) {
-    var d = String(v).replace(/\D/g, "");
-    if (d.length === 11 && d.charAt(0) === "1") d = d.slice(1);
-    d = d.slice(0, 10);
-    if (d.length < 4) return d;
-    if (d.length < 7) return "(" + d.slice(0, 3) + ") " + d.slice(3);
-    return "(" + d.slice(0, 3) + ") " + d.slice(3, 6) + "-" + d.slice(6);
-  }
-  Object.keys(RX).forEach(function (k) {
+  FIELDS.forEach(function (k) {
     F[k].addEventListener("input", function () {
-      if (k === "zip") { var z = F.zip.value.replace(/\D/g, "").slice(0, 5); if (z !== F.zip.value) F.zip.value = z; }
+      if (k === "zip") { var z = F.zip.value.replace(/[^\d-]/g, "").slice(0, 10); if (z !== F.zip.value) F.zip.value = z; }
       if (k === "state") { var s = F.state.value.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase(); if (s !== F.state.value) F.state.value = s; }
-      if (k === "phone" && !(window.InputEvent && arguments[0] && arguments[0].inputType === "deleteContentBackward")) {
-        var f = formatPhone(F.phone.value); if (f !== F.phone.value) F.phone.value = f;
-      }
-      sid = null; // content changed: this is a new entry
       validate();
     });
     F[k].addEventListener("blur", function () { touched[k] = true; validate(); });
   });
+  function snapshot(src) {
+    src = src || {};
+    return { name: safe(src.name), street: safe(src.street), city: safe(src.city), state: clean(src.state).toUpperCase(),
+      zip: clean(src.zip), phone: clean(src.phone), email: clean(src.email).toLowerCase() };
+  }
+  function formContact() {
+    var o = {}; FIELDS.forEach(function (k) { o[k] = F[k].value; }); return snapshot(o);
+  }
+  function fillContact(src) {
+    src = src || {};
+    FIELDS.forEach(function (k) { F[k].value = k === "state" ? String(src[k] || "").toUpperCase() : String(src[k] || ""); });
+    validate();
+  }
   function resetForm() {
-    ["name", "street", "city", "zip", "phone", "email", "hp"].forEach(function (k) { F[k].value = ""; });
-    F.state.value = "FL";
-    touched = {}; triedSubmit = false; sid = null; formOpenedAt = 0;
+    FIELDS.concat(["hp"]).forEach(function (k) { F[k].value = ""; });
+    touched = {}; triedSubmit = false; formOpenedAt = 0; picked = null; renderLinked();
+    $("pick-panel").classList.add("hidden");
     validate();
   }
 
-  /* ---------------- sending ---------------- */
-  function payloadFromForm() {
-    if (!sid) sid = newSid();
-    return {
-      name: clean(F.name.value), street: clean(F.street.value), city: clean(F.city.value),
-      state: clean(F.state.value).toUpperCase(), zip: clean(F.zip.value),
-      phone: clean(F.phone.value), email: clean(F.email.value).toLowerCase(),
-      hp: F.hp.value, sid: sid, openedAt: formOpenedAt || Date.now()
-    };
-  }
+  /* ---------------- shared client list (Estimates v1.4 protocol) ---------------- */
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-  function fetchJson(url, ms) {
+  function sheetRequest(action, extra) {
+    var u;
+    try { u = new URL(String(conn.url).trim()); } catch (e) { return Promise.reject(new Error("bad-url")); }
+    if (u.protocol !== "https:") return Promise.reject(new Error("bad-url"));
+    u.searchParams.set("action", action); u.searchParams.set("key", String(conn.key).trim());
+    if (extra) Object.keys(extra).forEach(function (k) { u.searchParams.set(k, extra[k]); });
     var ctl = window.AbortController ? new AbortController() : null;
-    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, ms);
-    return fetch(url, { method: "GET", cache: "no-store", credentials: "omit", redirect: "follow", signal: ctl ? ctl.signal : undefined })
-      .then(function (r) { if (!r.ok) throw { http: r.status }; return r.json(); })
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+    return fetch(u.toString(), { method: "GET", redirect: "follow", cache: "no-store", credentials: "omit", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error("http-" + r.status); return r.json(); },
+            function () { throw new Error("offline"); })
+      .then(function (j) {
+        if (!j || j.ok !== true) throw new Error(j && j.error === "unauthorized" ? "unauthorized" : (j && j.error) || "bad-response");
+        return j;
+      })
       .finally(function () { clearTimeout(timer); });
   }
-  // -> {status: "ok"} | {status: "error", error} | {status: "offline"}
-  function sendOnce(p) {
-    if (!ENDPOINT) return Promise.resolve({ status: "error", error: "not_configured" });
-    if (navigator.onLine === false) return Promise.resolve({ status: "offline" });
-    var body = { name: p.name, street: p.street, city: p.city, state: p.state, zip: p.zip, phone: p.phone, email: p.email,
-      hp: p.hp, sid: p.sid, elapsed: Math.max(0, Date.now() - p.openedAt) };
-    var url = ENDPOINT + (ENDPOINT.indexOf("?") < 0 ? "?" : "&") + "action=submit&p=" + encodeURIComponent(JSON.stringify(body)) + "&n=" + Date.now();
-    return fetchJson(url, 20000).then(function (j) {
-      if (j && j.ok === true) return { status: "ok" };
-      return { status: "error", error: (j && j.error) || "server", field: j && j.field };
-    }, function (err) {
-      if (err && err.http) return { status: "error", error: "http_" + err.http };
-      return { status: "offline" };
-    });
+  function loadCache() { try { var c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); return c && Array.isArray(c.clients) ? c : null; } catch (e) { return null; } }
+  function saveCache(list) { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ saved: new Date().toISOString(), clients: list })); } catch (e) {} }
+  function fetchClients() {
+    return sheetRequest("list").then(function (j) { var list = Array.isArray(j.clients) ? j.clients : []; saveCache(list); return list; });
   }
-  function send(p) {
-    return sendOnce(p).then(function (r) {
-      if (r.status !== "offline" || navigator.onLine === false) return r;
-      return sleep(1500).then(function () { return sendOnce(p); }); // one quick retry for a flaky signal
+  function sheetUpsert(client) { return sheetRequest("upsert", { client: JSON.stringify(client) }); }
+  function normKey(name, street) {
+    return clean(name).toLowerCase() + "\t" + clean(street).toLowerCase();
+  }
+  function findClientMatch(list, name, street) {
+    var key = normKey(name, street);
+    for (var i = 0; i < (list || []).length; i++) if (normKey(list[i].name, list[i].street) === key) return list[i];
+    return null;
+  }
+  function findById(list, id) { for (var i = 0; i < (list || []).length; i++) if (list[i].id === id) return list[i]; return null; }
+  function sameValue(k, a, b) {
+    a = clean(a); b = clean(b);
+    return k === "email" || k === "state" ? a.toLowerCase() === b.toLowerCase() : a === b;
+  }
+  // matched = found by the name + street duplicate guard: those two already match (ignoring case), so never rewrite them.
+  function buildPayload(contact, id, base, matched) {
+    var payload = { updatedBy: APP_NAME };
+    if (id) {
+      payload.id = id;
+      var b = snapshot(base || {});
+      FIELDS.forEach(function (k) {
+        if (matched && (k === "name" || k === "street")) return;
+        if (contact[k] && !sameValue(k, contact[k], b[k])) payload[k] = contact[k];   // only changed, only non-empty
+      });
+    } else {
+      payload.addedBy = APP_NAME;
+      FIELDS.forEach(function (k) { if (contact[k]) payload[k] = contact[k]; });
+    }
+    return payload;
+  }
+  function patchCache(row) {
+    var c = loadCache(); if (!c || !row || !row.id) return;
+    var list = c.clients.slice(), i = -1; list.forEach(function (x, n) { if (x.id === row.id) i = n; });
+    if (i >= 0) list[i] = Object.assign({}, list[i], row); else list.push(row);
+    saveCache(list);
+  }
+  // rec = { contact, clientId, baseline }  ->  {status:"ok"} | {status:"offline"} | {status:"error", error}
+  function syncRecord(rec) {
+    if (!sheetConfigured()) return Promise.resolve({ status: "error", error: "not_setup" });
+    if (navigator.onLine === false) return Promise.resolve({ status: "offline" });
+    var chain = fetchClients().then(function (l) { return { list: l }; }, function (err) {
+      if (err.message === "offline") return { offline: true };
+      if (err.message === "unauthorized") return { unauthorized: true };
+      var c = loadCache(); return { list: c ? c.clients : [] };    // list unavailable: use the saved copy
+    });
+    return chain.then(function (r) {
+      if (r.offline) return { status: "offline" };
+      if (r.unauthorized) return { status: "error", error: "unauthorized" };
+      var id = rec.clientId || "", base = rec.baseline || null, matched = false;
+      if (id) { var row = findById(r.list, id); if (row) base = row; }
+      else { var m = findClientMatch(r.list, rec.contact.name, rec.contact.street); if (m) { id = m.id; base = m; matched = true; } }  // duplicate guard
+      var payload = buildPayload(rec.contact, id, base, matched);
+      return sheetUpsert(payload).then(function (j) {
+        var row2 = {}; FIELDS.forEach(function (k) { if (payload[k] != null) row2[k] = payload[k]; });
+        row2.id = j.id || id; if (row2.id) patchCache(Object.assign(id ? {} : { phone: "", email: "", city: "", state: "", zip: "" }, row2));
+        return { status: "ok" };
+      }, function (err) {
+        if (err.message === "offline") return { status: "offline" };
+        return { status: "error", error: err.message === "unauthorized" ? "unauthorized" : "server" };
+      });
     });
   }
 
-  /* offline queue (silent) */
+  /* offline hold (silent): nothing is lost, it sends when the device is back online */
   function loadQueue() { try { var q = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
   function storeQueue(q) { try { if (q.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); else localStorage.removeItem(QUEUE_KEY); } catch (e) {} }
-  function enqueue(p) { var q = loadQueue().filter(function (x) { return x.sid !== p.sid; }); q.push(p); storeQueue(q); }
+  function enqueue(rec) { var q = loadQueue(); q.push({ rec: rec, queued: new Date().toISOString() }); storeQueue(q); }
   var flushing = false;
   function flushQueue() {
-    if (flushing || !ENDPOINT || navigator.onLine === false) return;
-    var q = loadQueue(); if (!q.length) return;
+    if (flushing || !sheetConfigured() || navigator.onLine === false || !loadQueue().length) return Promise.resolve();
     flushing = true;
-    (function next() {
-      var q2 = loadQueue(); if (!q2.length) { flushing = false; return; }
-      var p = q2[0];
-      sendOnce(p).then(function (r) {
-        if (r.status === "ok" || (r.status === "error" && (r.error === "invalid" || r.error === "bad_request"))) {
-          storeQueue(loadQueue().filter(function (x) { return x.sid !== p.sid; }));
-          next();
-        } else flushing = false;
+    function next() {
+      var q = loadQueue(); if (!q.length) { flushing = false; return Promise.resolve(); }
+      return syncRecord(q[0].rec).then(function (r) {
+        if (r.status === "ok") { storeQueue(loadQueue().slice(1)); return next(); }
+        flushing = false;
       });
-    })();
+    }
+    return next();
   }
   window.addEventListener("online", function () { setTimeout(flushQueue, 800); });
   setInterval(flushQueue, 45000);
-  setTimeout(flushQueue, 2000);
+  setTimeout(flushQueue, 1600);
+
+  /* picker (only on a device that holds the connection; a client's phone never has it) */
+  var pickList = [];
+  function newestFirst(list) { return (list || []).slice().reverse(); }
+  function renderPickBtn() { $("pick-btn").classList.toggle("hidden", !(sheetConfigured())); if (!sheetConfigured()) $("pick-panel").classList.add("hidden"); }
+  function renderLinked() {
+    var el = $("linked"); el.classList.toggle("hidden", !picked);
+    el.textContent = picked ? t("linked", { id: picked.id }) : "";
+  }
+  function renderPickList() {
+    var q = clean($("pick-search").value).toLowerCase();
+    var items = newestFirst(pickList).filter(function (c) {
+      if (!q) return true;
+      return [c.name, c.street, c.city].some(function (x) { return String(x || "").toLowerCase().indexOf(q) >= 0; });
+    });
+    if (!q) items = items.slice(0, 25);
+    var box = $("pick-list");
+    if (!items.length) { box.innerHTML = '<p class="empty">' + escapeHtml(pickList.length ? t("pickNone") : t("pickEmpty")) + "</p>"; return; }
+    box.innerHTML = items.map(function (c) {
+      var line2 = [c.street, [c.city, c.state, c.zip].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+      return '<button type="button" class="pick-item" data-pick="' + escapeHtml(c.id) + '"><span class="pn">' + escapeHtml(c.name) + '</span><span class="pa">' + escapeHtml(line2) + "</span></button>";
+    }).join("");
+  }
+  function openPicker() {
+    var st = $("pick-status"); $("pick-panel").classList.remove("hidden"); $("pick-search").value = "";
+    var c = loadCache(); pickList = c ? c.clients : []; renderPickList(); st.textContent = t("pickLoading");
+    fetchClients().then(function (list) { pickList = list; st.textContent = ""; renderPickList(); }, function () {
+      var cc = loadCache(), d = cc && new Date(cc.saved);
+      st.textContent = cc ? t("pickCached", { when: d.toLocaleString(settings.lang === "es" ? "es-US" : "en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) }) : t("testBad");
+    });
+  }
+  $("pick-btn").addEventListener("click", openPicker);
+  $("pick-close").addEventListener("click", function () { $("pick-panel").classList.add("hidden"); });
+  $("pick-search").addEventListener("input", renderPickList);
+  $("pick-list").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-pick]"); if (!b) return;
+    var row = findById(pickList, b.getAttribute("data-pick")); if (!row) return;
+    picked = { id: row.id, snapshot: snapshot(row) };
+    fillContact(row); renderLinked(); $("pick-panel").classList.add("hidden");
+  });
 
   /* ---------------- transmission popup ---------------- */
   var tx = $("tx"), txCard = $("tx-card"), done = $("done");
@@ -341,17 +464,18 @@
   function hideOverlay(el) { el.classList.remove("show"); return sleep(460).then(function () { el.classList.add("hidden"); }); }
 
   function startTransmission() {
-    var p = payloadFromForm();
+    var openedAt = formOpenedAt || Date.now();
+    var rec = { contact: formContact(), clientId: picked ? picked.id : "", baseline: picked ? picked.snapshot : null };
+    var bot = !!F.hp.value;                                 // honeypot filled: act like it worked, send nothing
     txCard.classList.remove("failed"); $("tx-fail").classList.add("hidden");
     showOverlay(tx);
-    var wait = Math.max(0, MIN_ELAPSED - (Date.now() - p.openedAt));
-    var result = sleep(wait).then(function () { return send(p); });
+    var wait = Math.max(0, MIN_ELAPSED - (Date.now() - openedAt));
+    var result = sleep(wait).then(function () { return bot ? { status: "ok" } : syncRecord(rec); });
     runBars(result).then(function (r) {
       if (r.status === "ok") return hideOverlay(tx).then(function () { showDone(false); });
-      if (r.status === "offline") { enqueue(p); return hideOverlay(tx).then(function () { showDone(true); }); }
-      // failed: keep everything typed
-      txCard.classList.add("failed");
-      $("fail-text").textContent = r.error === "rate_limited" || r.error === "busy" ? t("failRate") : r.error === "invalid" ? t("failInvalid") : t("failText");
+      if (r.status === "offline") { enqueue(rec); return hideOverlay(tx).then(function () { showDone(true); }); }
+      txCard.classList.add("failed");                       // failed: keep everything typed
+      $("fail-text").textContent = r.error === "not_setup" ? t("failNotSetup") : r.error === "unauthorized" ? t("failKey") : t("failText");
       $("tx-fail").classList.remove("hidden");
       $("tx-retry").focus();
     });
@@ -393,9 +517,8 @@
   function runPing() {
     var my = ++pingSeq; setConn("checking");
     var t0 = Date.now();
-    var check = !ENDPOINT || navigator.onLine === false ? Promise.resolve(false)
-      : fetchJson(ENDPOINT + (ENDPOINT.indexOf("?") < 0 ? "?" : "&") + "action=ping&n=" + Date.now(), 9000)
-          .then(function (j) { return !!(j && j.ok === true); }, function () { return false; });
+    var check = !sheetConfigured() || navigator.onLine === false ? Promise.resolve(false)
+      : sheetRequest("ping").then(function () { return true; }, function () { return false; });   // shared script: action=ping&key=...
     check.then(function (ok) {
       setTimeout(function () { if (my === pingSeq) setConn(ok ? "ok" : "bad"); }, Math.max(0, 1500 - (Date.now() - t0)));
     });
@@ -405,8 +528,25 @@
       var on = settings[b.dataset.setting] === b.dataset.value;
       b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
     });
+    var staff = staffMode(); $("sheet-box").classList.toggle("hidden", !staff);
+    if (staff) {
+      if (document.activeElement !== $("sheet-url")) $("sheet-url").value = conn.url || "";
+      if (document.activeElement !== $("sheet-key")) $("sheet-key").value = conn.key || "";
+    }
     $("version-label").textContent = "Artistry Launchpad · " + APP_VERSION;
   }
+  function saveConnection() { writeSharedConnection(); renderPickBtn(); }
+  $("sheet-url").addEventListener("input", function () { conn.url = this.value.trim(); saveConnection(); });
+  $("sheet-key").addEventListener("input", function () { conn.key = this.value.trim(); saveConnection(); });
+  $("sheet-test").addEventListener("click", function () {
+    conn.url = $("sheet-url").value.trim(); conn.key = $("sheet-key").value.trim(); saveConnection();
+    var st = $("sheet-status"); st.className = "hint"; st.textContent = t("checking");
+    sheetRequest("ping").then(function () { return fetchClients(); }).then(function (list) {
+      st.textContent = t("testOk", { n: list.length }); flushQueue(); runPing();
+    }, function (err) { st.className = "hint bad"; st.textContent = err.message === "unauthorized" ? t("testKey") : t("testBad"); runPing(); });
+  });
+  window.addEventListener("hashchange", function () { if (currentView === "settings") renderSettings(); });
+  window.addEventListener("storage", function (e) { if (e.key === SUITE_CONN_KEY) { readSharedConnection(); renderPickBtn(); } });
   $("view-settings").addEventListener("click", function (e) {
     var b = e.target.closest("[data-setting]"); if (!b) return;
     settings[b.dataset.setting] = b.dataset.value; saveSettings();
