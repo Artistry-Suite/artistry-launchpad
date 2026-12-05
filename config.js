@@ -4,5 +4,5 @@
  * It never returns anything from the sheet, and the sheet itself stays Restricted.
  * Leave it empty until Victor deploys the script and sends the /exec link. */
 window.LAUNCHPAD_CONFIG = {
-  publicDoor: ""
+  publicDoor: "https://script.google.com/macros/s/AKfycbymFCvYqXY3wV3HMVk9uLBgNRm9cGEXzF3xi3LLWLagTU-7Kv43t0dfE3ZDUXXCb5FL/exec"
 };
