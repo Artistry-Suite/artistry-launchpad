@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.4";
+  var APP_VERSION = "v1.5";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -29,7 +29,7 @@
       warnNote: "You can still submit.",
       contactHint: "",
       contactNeed: "",
-      langEn: "English", langEs: "Spanish",
+      hub: "Hub", langEn: "English", langEs: "Spanish",
       submit: "Submit", language: "Language", appearance: "Appearance", dark: "Dark", light: "Light",
       connection: "Connection", checking: "Checking…", connected: "Connected", notConnected: "Not connected",
       sheetTitle: "Client list connection", sheetD: "Shared with other Artistry apps on this device.",
@@ -64,7 +64,7 @@
       warnNote: "Aun así puede enviar.",
       contactHint: "",
       contactNeed: "",
-      langEn: "Inglés", langEs: "Español",
+      hub: "Central", langEn: "Inglés", langEs: "Español",
       submit: "Enviar", language: "Idioma", appearance: "Apariencia", dark: "Oscuro", light: "Claro",
       connection: "Conexión", checking: "Verificando…", connected: "Conectado", notConnected: "Sin conexión",
       sheetTitle: "Conexión de la lista de clientes", sheetD: "Compartida con otras apps de Artistry en este dispositivo.",
@@ -702,7 +702,7 @@
     }
     $("version-label").textContent = "Artistry Launchpad · " + APP_VERSION;
   }
-  function saveConnection() { writeSharedConnection(); renderPickBtn(); }
+  function saveConnection() { writeSharedConnection(); renderPickBtn(); renderHubBtn(); }
   $("sheet-url").addEventListener("input", function () { conn.url = this.value.trim(); saveConnection(); });
   $("sheet-key").addEventListener("input", function () { conn.key = this.value.trim(); saveConnection(); });
   $("sheet-test").addEventListener("click", function () {
@@ -712,8 +712,8 @@
       st.textContent = t("testOk", { n: list.length }); flushQueue(); runPing();
     }, function (err) { st.className = "hint bad"; st.textContent = err.message === "unauthorized" ? t("testKey") : t("testBad"); runPing(); });
   });
-  window.addEventListener("hashchange", function () { if (currentView === "settings") renderSettings(); });
-  window.addEventListener("storage", function (e) { if (e.key === SUITE_CONN_KEY) { readSharedConnection(); renderPickBtn(); } });
+  window.addEventListener("hashchange", function () { renderHubBtn(); if (currentView === "settings") renderSettings(); });
+  window.addEventListener("storage", function (e) { if (e.key === SUITE_CONN_KEY) { readSharedConnection(); renderPickBtn(); renderHubBtn(); } });
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-setting]"); if (!b) return;
     settings[b.dataset.setting] = b.dataset.value; saveSettings();
@@ -736,8 +736,17 @@
     renderLinked();
   }
 
+  function renderHubBtn() {
+    var b = $("hub-btn");
+    if (!b) return;
+    b.classList.toggle("hidden", !staffMode());
+  }
+  $("hub-btn").addEventListener("click", function () {
+    setTimeout(function () { location.assign("https://artistry-suite.github.io/"); }, 80);
+  });
+
   $("start-version").textContent = APP_VERSION;
-  applyTheme(); applyLanguage(); renderSettings(); resetForm();
+  applyTheme(); applyLanguage(); renderSettings(); renderHubBtn(); resetForm();
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });

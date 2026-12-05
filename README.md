@@ -4,7 +4,7 @@ Client intake web app for Artistry Pavers. Victor texts a prospective client the
 address, phone and email; the entry goes to the **Clients** tab of the Artistry Suite Data Google Sheet
 (Added By / Last Updated By = `Intake`), where Route, AR, Estimates and Templates read it.
 
-Live (v1.0, unchanged until Victor approves the preview): https://artistry-suite.github.io/artistry-launchpad/
+Live (v1.4): https://artistry-suite.github.io/artistry-launchpad/
 
 - Same look as Artistry Estimates / Templates: theme copied from Estimates `style.css`, the same `sounds/click.mp3`, and the same icons. The coin sound on Submit was removed in v1.4.
 - **Two connection paths (v1.2):**
@@ -23,3 +23,5 @@ Live (v1.0, unchanged until Victor approves the preview): https://artistry-suite
 - To ship an update: change files, bump `APP_VERSION` in `app.js` and `CACHE` in `sw.js`, push to `main`.
 
 - **Address suggestions (v1.3):** typing in Street shows Photon (OpenStreetMap) suggestions, biased to Palm Beach Gardens / Florida, same as Artistry Route. Picking one fills Street, City, State and a 5-digit Zip. No API key; only the typed street text is sent, after a 300 ms pause. If the lookup fails, normal typing is unaffected.
+
+- **Hub button (v1.5, preview):** on staff devices only (a saved shared connection, or the `#setup` link), a Hub control sits at the top left of the start screen and opens the Artistry Suite launcher at `https://artistry-suite.github.io/` in the same tab. Client devices that open the texted link never see it.
