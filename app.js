@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.2";
+  var APP_VERSION = "v1.3";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -20,7 +20,7 @@
     en: {
       home: "Home", enterData: "Enter Data", settings: "Settings", yourInfo: "Your information",
       intro: "Tell us where the project is and how to reach you. It takes about a minute.",
-      clientName: "Name", namePh: "e.g. John Smith", street: "Street", streetPh: "e.g. 123 Green Ave",
+      clientName: "Name", namePh: "e.g. John Smith", street: "Street", streetPh: "e.g. 123 Green Ave", sugAttrib: "Suggestions: Photon · © OpenStreetMap contributors",
       city: "City", cityPh: "e.g. Palm Beach Gardens", state: "State", statePh: "FL", zip: "Zip", zipPh: "33410",
       phone: "Phone", phonePh: "(561) 555-0123", email: "Email", emailPh: "e.g. jane@email.com",
       errName: "Please enter your name.", errStreet: "Please enter the house number and street.",
@@ -54,7 +54,7 @@
     es: {
       home: "Inicio", enterData: "Ingresar datos", settings: "Ajustes", yourInfo: "Su información",
       intro: "Díganos dónde es el proyecto y cómo comunicarnos con usted. Toma alrededor de un minuto.",
-      clientName: "Nombre", namePh: "ej. Juan Pérez", street: "Calle", streetPh: "ej. 123 Green Ave",
+      clientName: "Nombre", namePh: "ej. Juan Pérez", street: "Calle", streetPh: "ej. 123 Green Ave", sugAttrib: "Sugerencias: Photon · © colaboradores de OpenStreetMap",
       city: "Ciudad", cityPh: "ej. Palm Beach Gardens", state: "Estado", statePh: "FL", zip: "Código postal", zipPh: "33410",
       phone: "Teléfono", phonePh: "(561) 555-0123", email: "Correo electrónico", emailPh: "ej. ana@correo.com",
       errName: "Por favor escriba su nombre.", errStreet: "Por favor escriba el número y la calle.",
@@ -248,6 +248,89 @@
     });
     F[k].addEventListener("blur", function () { touched[k] = true; validate(); });
   });
+
+  /* ---------------- address suggestions (same approach as Artistry Route: Photon, free, no key) ----------------
+     Photon (photon.komoot.io, OpenStreetMap data) needs no API key, so nothing secret ships in this public app.
+     Only the street text the client typed is sent, after a 300 ms pause, and only once they have typed 3+ characters.
+     If the lookup fails or is offline the list simply stays hidden and normal typing works exactly as before. */
+  var STATES = { Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT", Delaware: "DE", "District of Columbia": "DC", Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL", Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA", Maine: "ME", Maryland: "MD", Massachusetts: "MA", Michigan: "MI", Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV", "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK", Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT", Virginia: "VA", Washington: "WA", "West Virginia": "WV", Wisconsin: "WI", Wyoming: "WY" };
+  var PHOTON = "https://photon.komoot.io/api/";
+  var BIAS = { lat: 26.82, lon: -80.14 };               // Palm Beach Gardens / Palm Beach County
+  var FL_BBOX = "-87.7,24.4,-79.8,31.1";                // Florida first, then anywhere in the US
+  function photonUrl(q, limit, bbox) {
+    return PHOTON + "?q=" + encodeURIComponent(q) + "&limit=" + limit + "&lang=en&lat=" + BIAS.lat + "&lon=" + BIAS.lon + "&location_bias_scale=0.6" + (bbox ? "&bbox=" + FL_BBOX : "");
+  }
+  function parsePhoton(j, typed) {
+    var out = [], seen = {}, num = /^\s*(\d+[A-Za-z]?)\b/.exec(typed || "");
+    ((j && j.features) || []).forEach(function (f) {
+      var p = f.properties || {};
+      if (p.countrycode !== "US") return;
+      var st = p.housenumber ? p.street : (p.street || (p.type === "street" ? p.name : ""));
+      if (!st) return;
+      var line = p.housenumber ? p.housenumber + " " + st : (num ? num[1] + " " + st : st);
+      var zip = String(p.postcode || "").replace(/\D/g, "").slice(0, 5);           // 5-digit zip only
+      var it = { street: line, city: p.city || p.locality || p.district || "", state: STATES[p.state] || "", zip: zip.length === 5 ? zip : "" };
+      var k = [it.street, it.city, it.zip].join("|").toLowerCase();
+      if (!seen[k]) { seen[k] = 1; out.push(it); }
+    });
+    return out;
+  }
+  function photonSearch(q, signal) {
+    function go(bbox) {
+      return fetch(photonUrl(q, 8, bbox), { headers: { "Accept": "application/json" }, signal: signal }).then(function (r) {
+        if (!r.ok) throw new Error("http-" + r.status); return r.json();
+      }).then(function (j) { return parsePhoton(j, q); });
+    }
+    return go(true).then(function (l) { return l.length ? l : go(false); });
+  }
+  var sugBox = $("sugg"), sugTimer = null, sugSeq = 0, sugAbort = null, sugCache = {}, sugItems = [];
+  function hideSugg() {
+    sugSeq++; if (sugTimer) clearTimeout(sugTimer);
+    if (sugAbort) { try { sugAbort.abort(); } catch (e) {} sugAbort = null; }
+    sugBox.classList.add("hidden"); sugBox.innerHTML = ""; sugItems = [];
+    F.street.setAttribute("aria-expanded", "false");
+  }
+  function renderSugg(list) {
+    sugItems = list;
+    if (!list.length) { sugBox.classList.add("hidden"); sugBox.innerHTML = ""; F.street.setAttribute("aria-expanded", "false"); return; }
+    sugBox.innerHTML = list.map(function (it, i) {
+      var l2 = [it.city, [it.state, it.zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+      return '<button type="button" role="option" class="sugg-item" data-sug="' + i + '"><span class="sn">' + escapeHtml(it.street) + '</span><span class="sa">' + escapeHtml(l2) + "</span></button>";
+    }).join("") + '<p class="sugg-attr">' + escapeHtml(t("sugAttrib")) + "</p>";
+    sugBox.classList.remove("hidden");
+    F.street.setAttribute("aria-expanded", "true");
+  }
+  function onStreetInput() {
+    var q = clean(F.street.value);
+    if (sugTimer) clearTimeout(sugTimer);
+    if (q.length < 3) { hideSugg(); return; }
+    sugTimer = setTimeout(function () {                          // debounce: one lookup after the typing pauses
+      if (navigator.onLine === false) { hideSugg(); return; }
+      var key = q.toLowerCase();
+      if (sugCache[key]) { renderSugg(sugCache[key]); return; }
+      var seq = ++sugSeq; if (sugAbort) { try { sugAbort.abort(); } catch (e) {} }
+      sugAbort = window.AbortController ? new AbortController() : null;
+      photonSearch(q, sugAbort && sugAbort.signal).then(function (list) {
+        if (seq !== sugSeq) return;
+        list = list.slice(0, 5); sugCache[key] = list; renderSugg(list);
+      }, function () { if (seq === sugSeq) { sugBox.classList.add("hidden"); sugBox.innerHTML = ""; } });   // offline / blocked: typing keeps working
+    }, 300);
+  }
+  F.street.addEventListener("input", onStreetInput);
+  F.street.addEventListener("keydown", function (e) { if (e.key === "Escape") hideSugg(); });
+  F.street.addEventListener("blur", function () { setTimeout(function () { if (document.activeElement !== F.street) { sugBox.classList.add("hidden"); F.street.setAttribute("aria-expanded", "false"); } }, 350); });
+  F.street.addEventListener("focus", function () { if (sugItems.length && clean(F.street.value).length >= 3) { sugBox.classList.remove("hidden"); F.street.setAttribute("aria-expanded", "true"); } });
+  sugBox.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-sug]"); if (!b) return;
+    var it = sugItems[Number(b.dataset.sug)]; if (!it) return;
+    F.street.value = it.street;
+    if (it.city) F.city.value = it.city;
+    if (it.zip) F.zip.value = it.zip;
+    if (it.state) F.state.value = it.state;
+    ["street", "city", "state", "zip"].forEach(function (k) { touched[k] = true; });   // fields stay editable; this only runs validation
+    hideSugg(); validate();
+  });
+
   function snapshot(src) {
     src = src || {};
     return { name: safe(src.name), street: safe(src.street), city: safe(src.city), state: clean(src.state).toUpperCase(),
@@ -269,7 +352,7 @@
   function resetForm() {
     FIELDS.concat(["hp"]).forEach(function (k) { F[k].value = ""; });
     F.state.value = "FL";
-    touched = {}; triedSubmit = false; formOpenedAt = 0; picked = null; renderLinked();
+    touched = {}; triedSubmit = false; formOpenedAt = 0; picked = null; renderLinked(); hideSugg();
     $("pick-panel").classList.add("hidden");
     validate();
   }

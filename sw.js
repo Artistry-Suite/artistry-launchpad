@@ -1,4 +1,4 @@
-const CACHE = "artistry-launchpad-v1-3";
+const CACHE = "artistry-launchpad-v1-4";
 const ASSETS = [
   "./", "./index.html", "./style.css", "./app.js", "./config.js", "./manifest.webmanifest", "./favicon.ico",
   "./icons/favicon-32.png", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",

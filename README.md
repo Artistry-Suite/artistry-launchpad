@@ -22,3 +22,5 @@ Live (v1.0, unchanged until Victor approves the preview): https://artistry-suite
 - Submit runs a 4-6 s transmission animation; the last bar waits for the script to confirm. Failures keep what was typed.
   With no signal the entry is held on the device and sent when it is back online.
 - To ship an update: change files, bump `APP_VERSION` in `app.js` and `CACHE` in `sw.js`, push to `main`.
+
+- **Address suggestions (v1.3):** typing in Street shows Photon (OpenStreetMap) suggestions, biased to Palm Beach Gardens / Florida, same as Artistry Route. Picking one fills Street, City, State and a 5-digit Zip. No API key; only the typed street text is sent, after a 300 ms pause. If the lookup fails, normal typing is unaffected.

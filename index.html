@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="googlebot" content="noindex, nofollow">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://photon.komoot.io; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Artistry Launchpad</title>
   <meta name="description" content="Artistry Pavers: tell us about your project.">
@@ -49,7 +49,8 @@
       <p class="hint bad hidden" id="e-name" data-i18n="errName">Please enter your name.</p>
 
       <label class="lbl second" for="f-street" data-i18n="street">Street Address</label>
-      <input class="field" id="f-street" name="street" type="text" autocomplete="address-line1" autocapitalize="words" enterkeyhint="next" maxlength="120" data-i18n-ph="streetPh" placeholder="e.g. 123 Green Ave" required>
+      <input class="field" id="f-street" name="street" type="text" autocomplete="address-line1" autocapitalize="words" enterkeyhint="next" maxlength="120" data-i18n-ph="streetPh" placeholder="e.g. 123 Green Ave" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false" required>
+      <div id="sugg" class="sugg hidden" role="listbox"></div>
       <p class="hint bad hidden" id="e-street" data-i18n="errStreet">Please enter the house number and street.</p>
 
       <label class="lbl second" for="f-city" data-i18n="city">City</label>
@@ -119,7 +120,7 @@
         <p class="hint" id="sheet-status"></p>
       </div>
     </section>
-    <p class="version" id="version-label">Artistry Launchpad · v1.0</p>
+    <p class="version" id="version-label">Artistry Launchpad · v1.3</p>
   </div>
   </div>
 
@@ -135,7 +136,7 @@
     <button type="button" class="gear" id="go-settings" data-sound="none" data-i18n-aria="settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.5 7.5 0 0 0 .06-.94 7.5 7.5 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.8c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
     </button>
-    <p class="start-version" id="start-version">v1.0</p>
+    <p class="start-version" id="start-version">v1.3</p>
   </div>
 
   <!-- ===================== TRANSMISSION ===================== -->

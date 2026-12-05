@@ -409,3 +409,11 @@ html.light { background: #eef2ee; }
 .empty { color: var(--muted-text); font-style: italic; padding: 14px 2px 4px; }
 .field.warnfield { border-color: var(--gold); }
 #sheet-box .primary { margin-top: 12px; }
+
+/* address suggestions (same look as Artistry Route; big tap targets for phones) */
+.sugg { margin-top: 6px; border: 1px solid var(--accent-2); border-radius: 12px; background: var(--card); overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.sugg-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 12px 14px; min-height: 56px; border: 0; border-bottom: 1px solid var(--card-border); background: transparent; color: var(--text); text-align: left; cursor: pointer; touch-action: manipulation; font: inherit; }
+.sugg-item:active, .sugg-item:hover { background: var(--btn-bg); }
+.sugg-item .sn { font-weight: 700; font-size: 16px; }
+.sugg-item .sa { font-size: 14px; color: var(--muted-text); margin-top: 2px; }
+.sugg-attr { margin: 0; padding: 6px 14px; font-size: 11px; color: var(--muted-text); }
