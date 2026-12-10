@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.8";
+  var APP_VERSION = "v1.9";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -29,7 +29,7 @@
       warnNote: "You can still submit.",
       contactHint: "",
       contactNeed: "",
-      hub: "Hub", langEn: "English", langEs: "Spanish",
+      hub: "Hub", share: "Share link", shareTitle: "Artistry Pavers – Client info", shareText: "Please fill in your info for your Artistry Pavers estimate.", linkCopied: "Link copied", optional: "(optional)", langEn: "English", langEs: "Spanish",
       submit: "Submit", language: "Language", appearance: "Appearance", dark: "Dark", light: "Light",
       connection: "Connection", checking: "Checking…", connected: "Connected", notConnected: "Not connected",
       sheetTitle: "Client list connection", sheetD: "Shared with other Artistry apps on this device.",
@@ -65,7 +65,7 @@
       warnNote: "Aun así puede enviar.",
       contactHint: "",
       contactNeed: "",
-      hub: "Central", langEn: "Inglés", langEs: "Español",
+      hub: "Central", share: "Compartir enlace", shareTitle: "Artistry Pavers – Client info", shareText: "Por favor llene su información para su estimado de Artistry Pavers.", linkCopied: "Enlace copiado", optional: "(opcional)", langEn: "Inglés", langEs: "Español",
       submit: "Enviar", language: "Idioma", appearance: "Apariencia", dark: "Oscuro", light: "Claro",
       connection: "Conexión", checking: "Verificando…", connected: "Conectado", notConnected: "Sin conexión",
       sheetTitle: "Conexión de la lista de clientes", sheetD: "Compartida con otras apps de Artistry en este dispositivo.",
@@ -259,7 +259,7 @@
     state: function (v) { return /^[A-Za-z]{2}$/.test(clean(v)); },
     zip: looksLikeZip,
     phone: looksLikePhone,
-    email: looksLikeEmail
+    email: function (v) { v = clean(v); return !v || looksLikeEmail(v); }   // optional, but valid if filled in
   };
   function validate() {
     var all = true;
@@ -713,7 +713,7 @@
     }
     $("version-label").textContent = "Artistry Launchpad · " + APP_VERSION;
   }
-  function saveConnection() { writeSharedConnection(); renderPickBtn(); renderHubBtn(); }
+  function saveConnection() { writeSharedConnection(); renderPickBtn(); renderHubBtn(); renderShareBtn(); }
   $("sheet-url").addEventListener("input", function () { conn.url = this.value.trim(); saveConnection(); });
   $("sheet-key").addEventListener("input", function () { conn.key = this.value.trim(); saveConnection(); });
   $("sheet-test").addEventListener("click", function () {
@@ -723,8 +723,8 @@
       st.textContent = t("testOk", { n: list.length }); flushQueue(); runPing();
     }, function (err) { st.className = "hint bad"; st.textContent = err.message === "unauthorized" ? t("testKey") : t("testBad"); runPing(); });
   });
-  window.addEventListener("hashchange", function () { renderHubBtn(); if (currentView === "settings") renderSettings(); });
-  window.addEventListener("storage", function (e) { if (e.key === SUITE_CONN_KEY) { readSharedConnection(); renderPickBtn(); renderHubBtn(); } });
+  window.addEventListener("hashchange", function () { renderHubBtn(); renderShareBtn(); if (currentView === "settings") renderSettings(); });
+  window.addEventListener("storage", function (e) { if (e.key === SUITE_CONN_KEY) { readSharedConnection(); renderPickBtn(); renderHubBtn(); renderShareBtn(); } });
   document.addEventListener("click", function (e) {
     var b = e.target.closest("[data-setting]"); if (!b) return;
     settings[b.dataset.setting] = b.dataset.value; saveSettings();
@@ -758,8 +758,43 @@
     setTimeout(function () { location.assign("https://artistry-suite.github.io/"); }, 80);
   });
 
+  /* ---------------- share the client link (staff devices only, like the Hub button) ---------------- */
+  // Always the clean public link: never #setup, never a key.
+  var SHARE_URL = "https://artistry-suite.github.io/artistry-launchpad/";
+  var toastTimer = 0;
+  function showToast(msg) {
+    var el = $("toast"); if (!el) return;
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2200);
+  }
+  function copyShareLink() {
+    function done() { showToast(t("linkCopied")); }
+    function legacy() {
+      try {
+        var ta = document.createElement("textarea"); ta.value = SHARE_URL; ta.setAttribute("readonly", "");
+        ta.style.cssText = "position:fixed;top:0;left:0;opacity:0"; document.body.appendChild(ta); ta.select();
+        var ok = document.execCommand && document.execCommand("copy"); document.body.removeChild(ta);
+        if (ok) done();
+      } catch (e) {}
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(SHARE_URL).then(done, legacy); else legacy();
+  }
+  function shareLink() {
+    if (navigator.share) {
+      navigator.share({ title: t("shareTitle"), text: t("shareText"), url: SHARE_URL }).catch(function (e) {
+        if (e && e.name === "AbortError") return;      // staff closed the share sheet: nothing to do
+        copyShareLink();
+      });
+    } else copyShareLink();
+  }
+  function renderShareBtn() {
+    var b = $("share-btn"); if (!b) return;
+    b.classList.toggle("hidden", !staffMode());
+  }
+  $("share-btn").addEventListener("click", shareLink);
+
   $("start-version").textContent = APP_VERSION;
-  applyTheme(); applyLanguage(); renderSettings(); renderHubBtn(); resetForm();
+  applyTheme(); applyLanguage(); renderSettings(); renderHubBtn(); renderShareBtn(); resetForm();
 
   function hasUnsavedWork() {
     if (sending) return true;
@@ -806,7 +841,7 @@
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("sw.js").then(function (reg) {
         function checkForUpdate() {
-          try { reg.update(); } catch (e) {}
+          try { var up = reg.update(); if (up && up.catch) up.catch(function () {}); } catch (e) {}
         }
         checkForUpdate();
         setInterval(checkForUpdate, 5 * 60 * 1000);

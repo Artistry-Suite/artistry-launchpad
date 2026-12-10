@@ -7,7 +7,7 @@ const seed = () => [H, ['C-0001','Victor Fernandez','4260 Applecrest Drive','Pal
 const KEY = 'k'.repeat(32), TOKEN = 't'.repeat(64) + 'ZZ', LIST = '63d967aee40e6f36a1a56af2';
 const logs = [];
 const cons = { log: (...a) => logs.push(a.join(' ')), error: (...a) => logs.push(a.join(' ')), warn: (...a) => logs.push(a.join(' ')) };
-const ok200 = () => ({ getResponseCode: () => 200, getContentText: () => '{"id":"abc"}' });
+const ok200 = () => ({ getResponseCode: () => 200, getContentText: () => '{"id":"abc","shortUrl":"https://trello.com/c/fT1tMp1G"}' });
 function mk(withProps = true) {
   const e = makeEnv(seed(), { sheetId: 'SHEETID', console: cons });
   if (withProps) { e.props.set('TRELLO_KEY', KEY); e.props.set('TRELLO_TOKEN', TOKEN); e.props.set('TRELLO_LIST_ID', LIST); }
@@ -36,6 +36,7 @@ assert.match(d, /\*\*Submitted:\*\* [A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2} (
 assert.ok(opts.headers.Authorization.includes(KEY) && opts.headers.Authorization.includes(TOKEN)); // auth only in header
 assert.ok(!JSON.stringify(opts.payload).includes(KEY) && !JSON.stringify(opts.payload).includes(TOKEN)); // never in body or URL
 assert.ok(!url.includes(KEY) && !url.includes(TOKEN));
+assert.strictEqual(e.mailCalls.length, 1);
 assert.strictEqual(opts.muteHttpExceptions, true);
 noSecrets('response', r); noSecrets('logs', logs.join('\n'));
 console.log('1 ok: success posts the right card and the client still gets {ok:true}');
@@ -96,9 +97,57 @@ console.log('9 ok: markdown/link/@mention text neutralised, control characters r
 e = mk(); assert.deepStrictEqual(e.call({ action: 'setupCheckTrello' }), { ok: false, error: 'unknown_action' }); assert.strictEqual(e.fetchCalls.length, 0);
 // and it works from the editor: reads the list name, logs, creates nothing
 e = mk(); logs.length = 0; e.setFetch((u, o) => { assert.ok(u.startsWith('https://api.trello.com/1/lists/' + LIST)); assert.ok(!o.method || o.method === 'get'); return { getResponseCode: () => 200, getContentText: () => '{"name":"VISITAS PENDIENTES"}' }; });
-e.ctx.setupCheckTrello(); assert.ok(logs.some(l => l.includes('VISITAS PENDIENTES'))); noSecrets('setup log', logs.join('\n'));
+e.ctx.setupCheckTrello(); assert.ok(logs.some(l => l.includes('VISITAS PENDIENTES'))); noSecrets('setup log', logs.join('\n')); assert.strictEqual(e.mailCalls.length, 1); assert.strictEqual(e.mailCalls[0].subject, 'Launchpad alerts are working');
 e = mk(false); logs.length = 0; e.ctx.setupCheckTrello(); assert.ok(logs.some(l => l.includes('Missing')));
 console.log('10 ok: setupCheckTrello is editor-only, read-only, secret-free');
+
+// 13) email alert to Victor (script owner) after a saved submission
+const mailSecrets = (m) => { const s = JSON.stringify(m); assert.ok(!s.includes(KEY) && !s.includes(TOKEN) && !s.includes('SHEETID')); };
+e = mk(); r = sub(e, { sid: 'n1' }); assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(e.mailCalls.length, 1);
+let m = e.mailCalls[0];
+assert.strictEqual(m.to, 'victor@example.com');                                                   // script owner, nothing hardcoded
+assert.strictEqual(m.subject, 'New Launchpad client: Test Client - Palm Beach Gardens');
+assert.ok(m.htmlBody.includes('<a href="tel:+15615550100">561-555-0100</a>'));                       // tap-to-call
+assert.ok(m.body.includes('561-555-0100') && m.body.includes('test@example.com') && m.body.includes('123 Example Street, Palm Beach Gardens, FL 33410'));
+assert.ok(m.htmlBody.includes('https://www.google.com/maps/search/?api=1&amp;query=123%20Example%20Street'));
+assert.ok(m.body.includes('C-0002') && m.body.includes('New client') && /Sent: [A-Z][a-z]{2} \d{1,2}, \d{4} \d{1,2}:\d{2} (AM|PM) ET/.test(m.body));
+assert.ok(m.body.includes('Trello card: https://trello.com/c/fT1tMp1G') && m.htmlBody.includes('href="https://trello.com/c/fT1tMp1G"'));
+mailSecrets(m); console.log('--- alert email (plain) ---\n' + m.body + '\n---------------------------');
+console.log('13 ok: owner gets a clear email with tel: link, map, id, ET time and the Trello card link');
+
+// 14) blank email: optional end to end (card + alert say none)
+e = mk(); r = sub(e, { sid: 'ne', email: '' }); assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(e.grid[2][7], '');
+assert.ok(e.fetchCalls[0].opts.payload.desc.includes('**Email:** (none)')); assert.ok(e.mailCalls[0].body.includes('Email: (none)')); assert.ok(!e.mailCalls[0].htmlBody.includes('mailto:'));
+e = mk(); r = sub(e, { sid: 'bad', email: 'nope' }); assert.strictEqual(r.ok, false); assert.strictEqual(e.mailCalls.length, 0); assert.strictEqual(e.fetchCalls.length, 0);
+console.log('14 ok: email blank -> saved, card and alert say (none); invalid email rejected, nothing sent');
+
+// 15) overrides and off switch
+e = mk(); e.props.set('NOTIFY_OFF', 'true'); sub(e, { sid: 'off' }); assert.strictEqual(e.mailCalls.length, 0); assert.strictEqual(e.fetchCalls.length, 1);
+e = mk(); e.props.set('NOTIFY_OFF', 'false'); sub(e, { sid: 'off2' }); assert.strictEqual(e.mailCalls.length, 1);
+e = mk(); e.props.set('NOTIFY_EMAIL', 'heather@example.com'); sub(e, { sid: 'ov' }); assert.strictEqual(e.mailCalls[0].to, 'heather@example.com');
+e = mk(); e.props.set('NOTIFY_EMAIL', 'bad address, x@y.co'); logs.length = 0; r = sub(e, { sid: 'ov2' }); assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(e.mailCalls.length, 0); assert.ok(logs.some(l => l.includes('Email alert skipped')));
+const eNoOwner = makeEnv(seed(), { sheetId: 'SHEETID', console: cons, owner: '' }); eNoOwner.setFetch(ok200); r = sub(eNoOwner, { sid: 'no' }); assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(eNoOwner.mailCalls.length, 0);
+console.log('15 ok: NOTIFY_OFF skips, NOTIFY_EMAIL overrides, bad/no address skips quietly');
+
+// 16) alert works without Trello; Trello failure or mail failure never breaks anything
+e = mk(false); r = sub(e, { sid: 'nt' }); assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(e.mailCalls.length, 1); assert.ok(!e.mailCalls[0].body.includes('Trello card:'));
+e = mk(); e.setFetch(() => ({ getResponseCode: () => 500, getContentText: () => 'x' })); r = sub(e, { sid: 'tf' }); assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(e.mailCalls.length, 1); assert.ok(!e.mailCalls[0].body.includes('Trello card:'));
+e = mk(); e.setFetch(() => ({ getResponseCode: () => 200, getContentText: () => '{"shortUrl":"https://evil.example/x"}' })); sub(e, { sid: 'ev' }); assert.ok(!e.mailCalls[0].body.includes('evil.example'));
+e = mk(); logs.length = 0; e.setMail(() => { throw new Error('Service invoked too many times: victor@example.com ' + TOKEN); });
+r = sub(e, { sid: 'mf' }); assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(e.grid.length, 3); assert.strictEqual(e.fetchCalls.length, 1);
+assert.ok(logs.some(l => l.includes('Email alert failed'))); assert.ok(!logs.join('\n').includes('victor@example.com')); noSecrets('mail fail log', logs.join('\n'));
+e = mk(); e.setMail(() => { throw new Error('boom'); }); e.setFetch(() => { throw new Error('boom'); }); r = sub(e, { sid: 'both' }); assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(e.grid.length, 3);
+console.log('16 ok: alert without Trello; Trello failure, mail failure, or both -> client still ok and row saved');
+
+// 17) alert is safe: HTML escaped, no header injection, nothing for bots/invalid/retries; returning client labelled
+e = mk(); sub(e, { sid: 'x', name: '<b>Eve</b> "O\'Neil" & Co', street: '1 <script>alert(1)<\/script> St', city: 'Jupiter' }); m = e.mailCalls[0];
+assert.ok(!m.htmlBody.includes('<script>') && !m.htmlBody.includes('<b>Eve')); assert.ok(m.htmlBody.includes('&lt;b&gt;Eve&lt;/b&gt;') && m.htmlBody.includes('&amp; Co'));
+assert.ok(!/[\r\n]/.test(m.subject)); assert.ok(m.subject.startsWith('New Launchpad client: '));
+e = mk(); sub(e, { sid: 'hdr', name: 'Bob\r\nBcc: evil@example.com' }); assert.ok(!/[\r\n]/.test(e.mailCalls[0].subject)); assert.strictEqual(e.mailCalls[0].to, 'victor@example.com');
+e = mk(); sub(e, { sid: 'a', phone: '123' }); sub(e, { sid: 'b', hp: 'x' }); sub(e, { sid: 'c', elapsed: 100 }); sub(e, { sid: 'd' }); sub(e, { sid: 'd' }); assert.strictEqual(e.mailCalls.length, 1);
+e = mk(); sub(e, { sid: 'rt', name: 'Victor F', street: '4260 applecrest dr', zip: '33410', phone: '561-555-0001', email: 'victor@example.com' });
+assert.ok(e.mailCalls[0].body.includes('C-0001 - Returning client'));
+console.log('17 ok: HTML escaped, no header injection, bots/invalid/retries send nothing, returning client labelled');
 
 // 11) no credentials or sheet id in public/repo files
 const root = path.join(__dirname, '..');

@@ -31,3 +31,5 @@ Live (v1.7): https://artistry-suite.github.io/artistry-launchpad/
 - **Name (v1.7):** rows written by this app are labeled Added By / Last Updated By = `Launchpad`.
 
 - **Automatic updates (v1.8, preview):** an installed copy checks for a new version when it opens and when it is brought back to the front. If nothing is being typed, it reloads once on its own. If the form has unsaved input, a bar says "New version ready, tap to refresh" (Spanish: "Nueva versión lista, toque para actualizar") instead, so nothing typed is lost. This is on the local `auto-update` branch and is not published until Victor approves it.
+
+- **v1.9 (preview, local branch `v1.9-preview`, not published until Victor approves):** a staff-only Share button next to the Hub button (native share sheet with the clean link, or copy + "Link copied" toast), email is optional (phone is still required; a typed email must be valid), and the public-door script now also creates a Trello card in "Visitas Pendientes" and emails the script owner on every new submission. All steps to switch the script on are in `apps-script/LAUNCHPAD-SCRIPT-UPDATE.md`.

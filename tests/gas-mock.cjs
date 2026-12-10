@@ -3,7 +3,7 @@ const fs = require('fs'), vm = require('vm');
 function makeEnv(initialRows, opts = {}) {
   const grid = initialRows.map(r => r.slice()); // row 0 = header
   const formats = {};
-  const cache = new Map(), props = new Map(); const fetchCalls = []; let fetchHandler = opts.fetchHandler || null;
+  const cache = new Map(), props = new Map(); const fetchCalls = [], mailCalls = []; let mailHandler = null; let fetchHandler = opts.fetchHandler || null;
   const range = (r, c, nr = 1, nc = 1) => ({
     getValues() { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) { const v = (grid[r - 1 + i] || [])[c - 1 + j]; row.push(v === undefined ? '' : v); } out.push(row); } return out; },
     setValues(vals) { vals.forEach((row, i) => row.forEach((v, j) => { while (grid.length < r + i) grid.push([]); grid[r - 1 + i][c - 1 + j] = v; })); return this; },
@@ -25,6 +25,8 @@ function makeEnv(initialRows, opts = {}) {
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
     Utilities: { formatDate: fmtDate },
     encodeURIComponent,
+    MailApp: { sendEmail(o) { if (mailHandler) mailHandler(o); mailCalls.push(o); } },
+    Session: { getEffectiveUser: () => ({ getEmail: () => opts.owner === undefined ? 'victor@example.com' : opts.owner }) },
     UrlFetchApp: { fetch(url, opts) { const call = { url, opts }; fetchCalls.push(call); const h = opts.fetchHandler || fetchHandler; if (!h) throw new Error('no fetch handler'); return h(url, opts); } },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: s => ({ s, setMimeType() { return this; } }) },
   };
@@ -33,6 +35,6 @@ function makeEnv(initialRows, opts = {}) {
   if (opts.sheetId) code = code.replace("var SHEET_ID = '';", `var SHEET_ID = '${opts.sheetId}';`);
   vm.runInContext(code, ctx);
   const call = (params) => JSON.parse(ctx.doGet({ parameter: params }).s);
-  return { ctx, grid, formats, cache, props, call, fetchCalls, setFetch: (h) => { fetchHandler = h; }, resetRate: () => cache.delete('lp_rate') };
+  return { ctx, grid, formats, cache, props, call, fetchCalls, mailCalls, setMail: (h) => { mailHandler = h; }, setFetch: (h) => { fetchHandler = h; }, resetRate: () => cache.delete('lp_rate') };
 }
 module.exports = { makeEnv };

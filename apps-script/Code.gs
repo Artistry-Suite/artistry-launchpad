@@ -15,9 +15,14 @@
  *   elapsed = ms between opening the form and sending (bots are instant)
  *   sid     = random id per entry, so an offline retry is never stored twice
  *
+ * Phone is required; email is optional (stored blank when not given, but it must be valid if given).
+ *
  * Sheet rules: Client ID C-0001.. never reused, never add a second row for the same client,
  * Last Updated and Last Updated By on every write, never delete rows, Zip and Phone stored as plain text.
  * Rows created here get Added By = "Launchpad" and Last Updated By = "Launchpad" (column Q, if present).
+ *
+ * Email alert (on by default): after each saved submission an email is sent to the script owner (you) through MailApp,
+ * so Gmail on your phone buzzes. Optional Script Properties: NOTIFY_EMAIL (send somewhere else) and NOTIFY_OFF = true (turn it off).
  *
  * Trello (optional): after a client is saved to the sheet, a card is also created in the "Visitas Pendientes" list of
  * the Artistry Pavers board. It needs three Script Properties (Project Settings > Script properties):
@@ -100,7 +105,8 @@ function handleSubmit_(d) {
       try { lock.releaseLock(); } catch (x) {}
     }
     // 5) Saved. Now (outside the lock, and never able to fail the submission) make the Trello card.
-    trelloCard_(c, stored);
+    var cardUrl = trelloCard_(c, stored);
+    notify_(c, stored, cardUrl);
     return { ok: true };
   } catch (err) {
     console.error(err);
@@ -153,10 +159,10 @@ function clean_(d) {
   if (city.length < 2 || city.length > 60 || !/^[A-Za-zÀ-ÿ .'\-]+$/.test(city)) return { ok: false, field: 'city' };
   if (!/^[A-Z]{2}$/.test(state)) return { ok: false, field: 'state' };
   if (!zip) return { ok: false, field: 'zip' };
-  // Require both a 10-digit US phone (NANP: area and exchange cannot start with 0 or 1)
-  // and a valid email. Always store the phone as ###-###-#### text.
+  // Phone is required (10-digit US number; NANP: area and exchange cannot start with 0 or 1), always stored as ###-###-#### text.
+  // Email is optional, but if it is given it must be valid.
   if (!phoneDigits || !/^[2-9]\d{2}[2-9]\d{6}$/.test(phoneDigits)) return { ok: false, field: 'phone' };
-  if (!email || email.length > 120 || !/^[^\s@=+]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) return { ok: false, field: 'email' };
+  if (email && (email.length > 120 || !/^[^\s@=+]+@[^\s@]+\.[a-z]{2,}$/i.test(email))) return { ok: false, field: 'email' };
   var phone = phoneDigits.slice(0, 3) + '-' + phoneDigits.slice(3, 6) + '-' + phoneDigits.slice(6);
   var lang = text_(d.lang).toLowerCase();
   lang = lang === 'es' ? 'Spanish' : lang === 'en' ? 'English' : '';
@@ -298,11 +304,11 @@ function md_(s) { return String(s || '').replace(/([\\`*_{}\[\]()<>#~|!])/g, '\\
 function trelloText_(c, stored) {
   var maps = 'https://www.google.com/maps/search/?api=1&query=' +
     encodeURIComponent(c.street + ', ' + c.city + ', ' + c.state + ' ' + c.zip);
-  var when = Utilities.formatDate(new Date(), TZ, 'MMM d, yyyy h:mm a') + ' ET';
+  var when = whenText_();
   var id = stored && stored.id ? stored.id : '';
   var lines = [
     '**Phone:** ' + c.phone,
-    '**Email:** ' + md_(c.email),
+    '**Email:** ' + (c.email ? md_(c.email) : '(none)'),
     '**Address:** ' + md_(c.street + ', ' + c.city + ', ' + c.state + ' ' + c.zip),
     '**Map:** ' + maps
   ];
@@ -317,13 +323,16 @@ function trelloText_(c, stored) {
   };
 }
 
+function whenText_() { return Utilities.formatDate(new Date(), TZ, 'MMM d, yyyy h:mm a') + ' ET'; }
+
+// Returns the new card's web address, or '' if no card was made. Never throws.
 function trelloCard_(c, stored) {
   try {
     var props = PropertiesService.getScriptProperties();
     var key = props.getProperty('TRELLO_KEY'), token = props.getProperty('TRELLO_TOKEN'), listId = props.getProperty('TRELLO_LIST_ID');
-    if (!key || !token || !listId) return;                       // not set up: skip quietly
+    if (!key || !token || !listId) return '';                    // not set up: skip quietly
     listId = String(listId).trim();
-    if (!/^[0-9a-f]{24}$/i.test(listId)) { console.error('Trello skipped: TRELLO_LIST_ID is not a 24-character list id'); return; }
+    if (!/^[0-9a-f]{24}$/i.test(listId)) { console.error('Trello skipped: TRELLO_LIST_ID is not a 24-character list id'); return ''; }
     var t = trelloText_(c, stored);
     var resp = UrlFetchApp.fetch(TRELLO_CARDS_URL, {
       method: 'post',
@@ -332,17 +341,69 @@ function trelloCard_(c, stored) {
       muteHttpExceptions: true
     });
     var code = resp.getResponseCode();
-    if (code < 200 || code >= 300) console.error('Trello card not created (HTTP ' + code + ')');
+    if (code < 200 || code >= 300) { console.error('Trello card not created (HTTP ' + code + ')'); return ''; }
+    try {
+      var u = String(JSON.parse(resp.getContentText()).shortUrl || '');
+      return /^https:\/\/trello\.com\/c\/[A-Za-z0-9]+$/.test(u) ? u : '';
+    } catch (e2) { return ''; }
   } catch (err) {
     // Log only a short message; never the key, token or client details.
     console.error('Trello card failed: ' + String(err && err.message || err).replace(/[A-Za-z0-9]{24,}/g, '***').slice(0, 200));
+    return '';
   }
 }
 
-// Run this ONCE from the Apps Script editor (select setupCheckTrello > Run). It asks Google for the external-request
-// permission and checks your three Trello properties by reading the list's name. It creates nothing and is not reachable
-// from the web app link.
+/* ---------------- email alert to Victor (never blocks the client) ---------------- */
+
+function esc_(s) {
+  return String(s === null || s === undefined ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function notify_(c, stored, cardUrl) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    if (/^(1|true|yes|on)$/i.test(String(props.getProperty('NOTIFY_OFF') || '').trim())) return;
+    var to = String(props.getProperty('NOTIFY_EMAIL') || '').trim();
+    if (!to) to = String(Session.getEffectiveUser().getEmail() || '').trim();
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[A-Za-z]{2,}$/.test(to)) { console.error('Email alert skipped: no valid address to send to'); return; }
+    var returning = !!(stored && stored.matched);
+    var id = stored && stored.id ? stored.id : '';
+    var addr = c.street + ', ' + c.city + ', ' + c.state + ' ' + c.zip;
+    var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr);
+    var when = whenText_();
+    var kind = returning ? 'Returning client (sent the form again)' : 'New client';
+    var subject = ('New Launchpad client: ' + c.name + ' - ' + c.city).replace(/[\r\n]+/g, ' ').slice(0, 150);
+    var telHref = 'tel:+1' + c.phone.replace(/\D/g, '');
+    var plain = [
+      'A client just sent their info through Launchpad.', '',
+      'Name: ' + c.name, 'Phone: ' + c.phone + ' (call: ' + telHref + ')', 'Email: ' + (c.email || '(none)'),
+      'Address: ' + addr, 'Map: ' + maps, 'Client ID: ' + (id || '(not available)') + ' - ' + kind, 'Sent: ' + when
+    ];
+    if (cardUrl) plain.push('Trello card: ' + cardUrl);
+    var html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">' +
+      '<p><b>A client just sent their info through Launchpad.</b></p>' +
+      '<p><b>' + esc_(c.name) + '</b><br>' +
+      'Phone: <a href="' + esc_(telHref) + '">' + esc_(c.phone) + '</a><br>' +
+      'Email: ' + (c.email ? '<a href="mailto:' + esc_(c.email) + '">' + esc_(c.email) + '</a>' : '(none)') + '<br>' +
+      'Address: <a href="' + esc_(maps) + '">' + esc_(addr) + '</a></p>' +
+      '<p>Client ID: ' + esc_(id || '(not available)') + ' &ndash; ' + esc_(kind) + '<br>Sent: ' + esc_(when) + '</p>' +
+      (cardUrl ? '<p><a href="' + esc_(cardUrl) + '">Open the Trello card</a></p>' : '') +
+      '</div>';
+    MailApp.sendEmail({ to: to, subject: subject, body: plain.join('\n'), htmlBody: html, name: 'Artistry Launchpad' });
+  } catch (err) {
+    console.error('Email alert failed: ' + String(err && err.message || err).replace(/[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+/g, '***').replace(/[A-Za-z0-9]{24,}/g, '***').slice(0, 200));
+  }
+}
+
+// Run this ONCE from the Apps Script editor (select setupCheckTrello > Run). It asks Google for the permissions
+// (talk to Trello + send you email) and checks your three Trello properties by reading the list's name. It creates no card.
+// It sends ONE short test email to you (so you know the alert works) and is not reachable from the web app link.
 function setupCheckTrello() {
+  try {
+    var me = String(PropertiesService.getScriptProperties().getProperty('NOTIFY_EMAIL') || '').trim() || Session.getEffectiveUser().getEmail();
+    MailApp.sendEmail({ to: me, subject: 'Launchpad alerts are working', body: 'This is a test. When a client sends their info through Launchpad, you will get an email like this one.', name: 'Artistry Launchpad' });
+    console.log('Test email sent. Check your inbox.');
+  } catch (e) { console.log('Could not send the test email: ' + String(e && e.message || e).slice(0, 150)); }
   var props = PropertiesService.getScriptProperties();
   var key = props.getProperty('TRELLO_KEY'), token = props.getProperty('TRELLO_TOKEN'), listId = props.getProperty('TRELLO_LIST_ID');
   if (!key || !token || !listId) { console.log('Missing one of TRELLO_KEY, TRELLO_TOKEN, TRELLO_LIST_ID in Script properties.'); return; }

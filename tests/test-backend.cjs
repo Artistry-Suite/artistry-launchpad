@@ -39,7 +39,7 @@ assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(env.grid.length, 3);
 r = sub(Object.assign({}, base, { name: 'Fast Bot', street: '2 Spam Rd', zip: '11112', phone: '2125550198', elapsed: 800, sid: 'e1' }));
 assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(env.grid.length, 3); console.log('too-fast dropped silently');
 // validation
-const bad = [{ email: '' }, { phone: '' }, { zip: '3345' }, { state: 'Florida' }, { phone: '123', email: '' }, { phone: '', email: 'nope' }, { phone: '', email: '' }, { name: '=HYPERLINK("x")', street: '' }, { city: 'C1ty' }];
+const bad = [{ phone: '' }, { zip: '3345' }, { state: 'Florida' }, { phone: '123', email: '' }, { phone: '', email: 'nope' }, { phone: '', email: '' }, { name: '=HYPERLINK("x")', street: '' }, { city: 'C1ty' }];
 bad.forEach(b => { const x = sub(Object.assign({}, base, b, { sid: 'v' + Math.random() })); assert.strictEqual(x.ok, false); console.log('rejected', JSON.stringify(b), '->', x.error, x.field); });
 // 9-digit zip accepted and stored as text #####-####
 env.resetRate();
@@ -50,6 +50,17 @@ assert.strictEqual(row[5], '33458-1234'); assert.strictEqual(row[8], 'Launchpad'
 r = sub({ name: '=cmd Smith', street: '+77 Main St', city: 'Lake Worth', state: 'fl', zip: '33460', phone: '561-555-0113', email: 'x@y.co', sid: 'f1' });
 assert.ok(r.ok); row = env.grid[4]; console.log('sanitized row', row.slice(0, 9), 'updatedBy', row[16]);
 assert.strictEqual(row[1], 'cmd Smith'); assert.strictEqual(row[0], 'C-0004'); assert.strictEqual(row[4], 'FL'); assert.strictEqual(row[16], 'Launchpad');
+// email is optional: blank is accepted and stored blank; a filled-in email must still be valid
+env.resetRate();
+r = sub({ name: 'No Email', street: '55 Phone Only Rd', city: 'Jupiter', state: 'FL', zip: '33458', phone: '561-555-0177', email: '', sid: 'ne1' });
+assert.deepStrictEqual(r, { ok: true }); row = env.grid[env.grid.length - 1]; assert.strictEqual(row[1], 'No Email'); assert.strictEqual(row[7], ''); assert.strictEqual(row[6], '561-555-0177');
+r = sub({ name: 'No Email Two', street: '56 Phone Only Rd', city: 'Jupiter', state: 'FL', zip: '33458', phone: '561-555-0178', sid: 'ne2' });   // email missing entirely
+assert.deepStrictEqual(r, { ok: true });
+assert.strictEqual(env.grid.filter(x => x[1] === 'No Email' || x[1] === 'No Email Two').length, 2);   // two blank emails are not treated as duplicates
+r = sub({ name: 'Bad Email', street: '57 Phone Only Rd', city: 'Jupiter', state: 'FL', zip: '33458', phone: '561-555-0179', email: 'not-an-email', sid: 'ne3' });
+assert.deepStrictEqual(r, { ok: false, error: 'invalid', field: 'email' });
+console.log('email optional: blank ok, invalid rejected, phone still required');
+env.resetRate();
 // rate limit
 env.resetRate(); let okc = 0, lim = null;
 for (let i = 0; i < 8; i++) { const x = sub({ name: 'Person ' + 'abcdefgh'[i], street: (100 + i) + ' Rate St', city: 'Jupiter', state: 'FL', zip: '33458', phone: `561-555-02${10 + i}`, email: `p${i}@t.co`, sid: 'r' + i }); if (x.ok) okc++; else lim = x.error; }

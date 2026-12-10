@@ -500,6 +500,20 @@ body.light #start .hub-btn {
   color: #fff;
 }
 
+/* Share button: staff devices only, start screen, right next to the Hub button. Hidden for clients. */
+#start #share-btn {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  left: 60px;
+  z-index: 2;
+}
+body.light #start #share-btn {
+  background: rgba(255,255,255,.12);
+  border-color: rgba(255,255,255,.35);
+  color: #fff;
+}
+.opt { color: var(--muted-text); font-weight: 600; font-size: .85em; margin-left: 2px; }
+
 /* Update bar: shown instead of an automatic reload when the form has unsaved input. */
 #as-update-bar {
   position: fixed;
