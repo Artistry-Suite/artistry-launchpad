@@ -4,7 +4,7 @@ const H = ['Client ID','Client Name','Street','City','State','Zip','Phone','Emai
 const seed = [H, ['C-0001','Victor Fernandez','4260 Applecrest Drive','Palm Beach Gardens','FL','33410','','','Route',new Date(2026,11,4),new Date(2026,11,4),'','','','','Test client (Victor)','Route']];
 const env = makeEnv(seed, { sheetId: 'SHEETID' });
 const sub = (o) => env.call({ action: 'submit', p: JSON.stringify(Object.assign({ elapsed: 9000, hp: '' }, o)) });
-const base = { name: 'Jenny Rivera', street: '123 Green Ave', city: 'Jupiter', state: 'FL', zip: '33458', phone: '(561) 555-0142', email: '' };
+const base = { name: 'Jenny Rivera', street: '123 Green Ave', city: 'Jupiter', state: 'FL', zip: '33458', phone: '(561) 555-0142', email: 'jenny@example.com' };
 let r;
 // ping — never returns sheet data
 r = env.call({ action: 'ping' }); assert.deepStrictEqual(r, { ok: true }); console.log('ping ok', r);
@@ -22,7 +22,7 @@ assert.ok(!('id' in r) && !('created' in r) && !('row' in r));
 // same sid retry -> nothing new
 r = sub(Object.assign({ sid: 'a1' }, base)); assert.strictEqual(env.grid.length, 3); assert.strictEqual(env.grid[2][15] || '', ''); console.log('sid retry ignored');
 // duplicate by street+zip variant with email -> fills email, notes, Last Updated By Launchpad, does not overwrite name
-r = sub({ name: 'Victor F', street: '4260 applecrest dr.', city: 'Palm Beach Gardens', state: 'FL', zip: '33410', phone: '', email: 'Victor@Example.com', sid: 'b1' });
+r = sub({ name: 'Victor F', street: '4260 applecrest dr.', city: 'Palm Beach Gardens', state: 'FL', zip: '33410', phone: '561-555-0111', email: 'Victor@Example.com', sid: 'b1' });
 assert.ok(r.ok); assert.strictEqual(env.grid.length, 3); row = env.grid[1]; console.log('dup row', row);
 assert.strictEqual(row[1], 'Victor Fernandez'); assert.strictEqual(row[7], 'victor@example.com');
 assert.strictEqual(row[16], 'Launchpad');
@@ -39,20 +39,20 @@ assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(env.grid.length, 3);
 r = sub(Object.assign({}, base, { name: 'Fast Bot', street: '2 Spam Rd', zip: '11112', phone: '2125550198', elapsed: 800, sid: 'e1' }));
 assert.deepStrictEqual(r, { ok: true }); assert.strictEqual(env.grid.length, 3); console.log('too-fast dropped silently');
 // validation
-const bad = [{ zip: '3345' }, { state: 'Florida' }, { phone: '123', email: '' }, { phone: '', email: 'nope' }, { phone: '', email: '' }, { name: '=HYPERLINK("x")', street: '' }, { city: 'C1ty' }];
+const bad = [{ email: '' }, { phone: '' }, { zip: '3345' }, { state: 'Florida' }, { phone: '123', email: '' }, { phone: '', email: 'nope' }, { phone: '', email: '' }, { name: '=HYPERLINK("x")', street: '' }, { city: 'C1ty' }];
 bad.forEach(b => { const x = sub(Object.assign({}, base, b, { sid: 'v' + Math.random() })); assert.strictEqual(x.ok, false); console.log('rejected', JSON.stringify(b), '->', x.error, x.field); });
 // 9-digit zip accepted and stored as text #####-####
 env.resetRate();
-r = sub({ name: 'Nine Zip', street: '10 Nine St', city: 'Jupiter', state: 'FL', zip: '334581234', phone: '', email: 'nine@y.co', sid: 'z9' });
+r = sub({ name: 'Nine Zip', street: '10 Nine St', city: 'Jupiter', state: 'FL', zip: '334581234', phone: '561-555-0112', email: 'nine@y.co', sid: 'z9' });
 assert.ok(r.ok); row = env.grid[3]; console.log('9-digit zip', row[5], env.formats[(env.grid.length) + ':6']);
 assert.strictEqual(row[5], '33458-1234'); assert.strictEqual(row[8], 'Launchpad'); assert.strictEqual(row[16], 'Launchpad');
 // formula injection stripped
-r = sub({ name: '=cmd Smith', street: '+77 Main St', city: 'Lake Worth', state: 'fl', zip: '33460', phone: '', email: 'x@y.co', sid: 'f1' });
+r = sub({ name: '=cmd Smith', street: '+77 Main St', city: 'Lake Worth', state: 'fl', zip: '33460', phone: '561-555-0113', email: 'x@y.co', sid: 'f1' });
 assert.ok(r.ok); row = env.grid[4]; console.log('sanitized row', row.slice(0, 9), 'updatedBy', row[16]);
 assert.strictEqual(row[1], 'cmd Smith'); assert.strictEqual(row[0], 'C-0004'); assert.strictEqual(row[4], 'FL'); assert.strictEqual(row[16], 'Launchpad');
 // rate limit
 env.resetRate(); let okc = 0, lim = null;
-for (let i = 0; i < 8; i++) { const x = sub({ name: 'Person ' + 'abcdefgh'[i], street: (100 + i) + ' Rate St', city: 'Jupiter', state: 'FL', zip: '33458', email: `p${i}@t.co`, sid: 'r' + i }); if (x.ok) okc++; else lim = x.error; }
+for (let i = 0; i < 8; i++) { const x = sub({ name: 'Person ' + 'abcdefgh'[i], street: (100 + i) + ' Rate St', city: 'Jupiter', state: 'FL', zip: '33458', phone: `561-555-02${10 + i}`, email: `p${i}@t.co`, sid: 'r' + i }); if (x.ok) okc++; else lim = x.error; }
 console.log('rate limit: accepted', okc, 'then', lim); assert.strictEqual(okc, 6); assert.strictEqual(lim, 'rate_limited');
 // works without the Last Updated By column (older sheet)
 const H16 = H.slice(0, 16);

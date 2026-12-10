@@ -19,6 +19,12 @@
  * Last Updated and Last Updated By on every write, never delete rows, Zip and Phone stored as plain text.
  * Rows created here get Added By = "Launchpad" and Last Updated By = "Launchpad" (column Q, if present).
  *
+ * Trello (optional): after a client is saved to the sheet, a card is also created in the "Visitas Pendientes" list of
+ * the Artistry Pavers board. It needs three Script Properties (Project Settings > Script properties):
+ *   TRELLO_KEY, TRELLO_TOKEN, TRELLO_LIST_ID.   If any is missing, Trello is skipped quietly.
+ * A Trello problem NEVER blocks or fails the client's submission. The key and token live only in Script Properties:
+ * never in this file, never in the public app.
+ *
  * Columns are read from the Clients header row so the mapping stays exact if columns are added.
  * Expected headers (A–Q as of Dec 2026): Client ID, Client Name, Street, City, State, Zip, Phone, Email,
  * Added By, Date Added, Last Updated, AR Measured On, Estimate Date, Estimate Total, Job Type, Notes,
@@ -31,6 +37,7 @@ var SHEET_ID = '';
 var SHEET_NAME = 'Clients';
 var TZ = 'America/New_York';
 var APP_NAME = 'Launchpad';
+var TRELLO_CARDS_URL = 'https://api.trello.com/1/cards';
 
 // Spam guard settings
 var MIN_FILL_MS = 4000;          // a real person needs at least ~4 s to fill the form
@@ -75,6 +82,7 @@ function handleSubmit_(d) {
     var c = clean_(d);
     if (!c.ok) return { ok: false, error: 'invalid', field: c.field };
 
+    var stored = null;
     var lock = LockService.getScriptLock();
     if (!lock.tryLock(20000)) return { ok: false, error: 'busy' };
     try {
@@ -86,10 +94,14 @@ function handleSubmit_(d) {
       if (!rateOk_(cache)) return { ok: false, error: 'rate_limited' };
       var res = store_(c);
       if (sid) cache.put('lp_sid_' + sid, '1', 21600);
-      return res.ok ? { ok: true } : res;
+      if (!res.ok) return res;
+      stored = res;
     } finally {
       try { lock.releaseLock(); } catch (x) {}
     }
+    // 5) Saved. Now (outside the lock, and never able to fail the submission) make the Trello card.
+    trelloCard_(c, stored);
+    return { ok: true };
   } catch (err) {
     console.error(err);
     return { ok: false, error: 'server' };
@@ -141,11 +153,14 @@ function clean_(d) {
   if (city.length < 2 || city.length > 60 || !/^[A-Za-zÀ-ÿ .'\-]+$/.test(city)) return { ok: false, field: 'city' };
   if (!/^[A-Z]{2}$/.test(state)) return { ok: false, field: 'state' };
   if (!zip) return { ok: false, field: 'zip' };
-  if (text_(d.phone) && !/^[2-9]\d{2}[2-9]\d{6}$/.test(phoneDigits)) return { ok: false, field: 'phone' };
-  if (email && (email.length > 120 || !/^[^\s@=+]+@[^\s@]+\.[a-z]{2,}$/i.test(email))) return { ok: false, field: 'email' };
-  if (!phoneDigits && !email) return { ok: false, field: 'contact' };
-  var phone = phoneDigits ? phoneDigits.slice(0, 3) + '-' + phoneDigits.slice(3, 6) + '-' + phoneDigits.slice(6) : '';
-  return { ok: true, name: name, street: street, city: city, state: state, zip: zip, phone: phone, email: email };
+  // Require both a 10-digit US phone (NANP: area and exchange cannot start with 0 or 1)
+  // and a valid email. Always store the phone as ###-###-#### text.
+  if (!phoneDigits || !/^[2-9]\d{2}[2-9]\d{6}$/.test(phoneDigits)) return { ok: false, field: 'phone' };
+  if (!email || email.length > 120 || !/^[^\s@=+]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) return { ok: false, field: 'email' };
+  var phone = phoneDigits.slice(0, 3) + '-' + phoneDigits.slice(3, 6) + '-' + phoneDigits.slice(6);
+  var lang = text_(d.lang).toLowerCase();
+  lang = lang === 'es' ? 'Spanish' : lang === 'en' ? 'English' : '';
+  return { ok: true, name: name, street: street, city: city, state: state, zip: zip, phone: phone, email: email, lang: lang };
 }
 
 /* ---------------- sheet ---------------- */
@@ -253,7 +268,7 @@ function store_(c) {
     }
     put_(sh, rowNum, COL.UPDATED, today_(), 'yyyy-mm-dd');
     put_(sh, rowNum, COL.UPDATED_BY, APP_NAME);
-    return { ok: true, matched: true };
+    return { ok: true, matched: true, id: String(r0[COL.ID - 1] || '').trim() };
   }
 
   // New client: next ID (highest existing number + 1, never reused).
@@ -273,6 +288,71 @@ function store_(c) {
   put_(sh, row, COL.UPDATED, t, 'yyyy-mm-dd');
   put_(sh, row, COL.UPDATED_BY, APP_NAME);
   return { ok: true, created: true, id: id };
+}
+
+/* ---------------- Trello card (optional, never blocks the client) ---------------- */
+
+// Trello descriptions are Markdown: keep client text literal so it can't format or @mention anything.
+function md_(s) { return String(s || '').replace(/([\\`*_{}\[\]()<>#~|!])/g, '\\$1'); }
+
+function trelloText_(c, stored) {
+  var maps = 'https://www.google.com/maps/search/?api=1&query=' +
+    encodeURIComponent(c.street + ', ' + c.city + ', ' + c.state + ' ' + c.zip);
+  var when = Utilities.formatDate(new Date(), TZ, 'MMM d, yyyy h:mm a') + ' ET';
+  var id = stored && stored.id ? stored.id : '';
+  var lines = [
+    '**Phone:** ' + c.phone,
+    '**Email:** ' + md_(c.email),
+    '**Address:** ' + md_(c.street + ', ' + c.city + ', ' + c.state + ' ' + c.zip),
+    '**Map:** ' + maps
+  ];
+  if (c.lang) lines.push('**Language:** ' + c.lang);
+  if (id) lines.push('**Client ID:** ' + id + (stored.matched ? ' (returning client, sent the form again)' : ' (new client)'));
+  lines.push('**Submitted:** ' + when);
+  lines.push('');
+  lines.push('_Added by ' + APP_NAME + '_');
+  return {
+    name: (c.name + ' - ' + c.city).slice(0, 150),
+    desc: lines.join('  \n').slice(0, 8000)
+  };
+}
+
+function trelloCard_(c, stored) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var key = props.getProperty('TRELLO_KEY'), token = props.getProperty('TRELLO_TOKEN'), listId = props.getProperty('TRELLO_LIST_ID');
+    if (!key || !token || !listId) return;                       // not set up: skip quietly
+    listId = String(listId).trim();
+    if (!/^[0-9a-f]{24}$/i.test(listId)) { console.error('Trello skipped: TRELLO_LIST_ID is not a 24-character list id'); return; }
+    var t = trelloText_(c, stored);
+    var resp = UrlFetchApp.fetch(TRELLO_CARDS_URL, {
+      method: 'post',
+      headers: { Authorization: 'OAuth oauth_consumer_key="' + String(key).trim() + '", oauth_token="' + String(token).trim() + '"' },
+      payload: { idList: listId, name: t.name, desc: t.desc, pos: 'top' },
+      muteHttpExceptions: true
+    });
+    var code = resp.getResponseCode();
+    if (code < 200 || code >= 300) console.error('Trello card not created (HTTP ' + code + ')');
+  } catch (err) {
+    // Log only a short message; never the key, token or client details.
+    console.error('Trello card failed: ' + String(err && err.message || err).replace(/[A-Za-z0-9]{24,}/g, '***').slice(0, 200));
+  }
+}
+
+// Run this ONCE from the Apps Script editor (select setupCheckTrello > Run). It asks Google for the external-request
+// permission and checks your three Trello properties by reading the list's name. It creates nothing and is not reachable
+// from the web app link.
+function setupCheckTrello() {
+  var props = PropertiesService.getScriptProperties();
+  var key = props.getProperty('TRELLO_KEY'), token = props.getProperty('TRELLO_TOKEN'), listId = props.getProperty('TRELLO_LIST_ID');
+  if (!key || !token || !listId) { console.log('Missing one of TRELLO_KEY, TRELLO_TOKEN, TRELLO_LIST_ID in Script properties.'); return; }
+  var resp = UrlFetchApp.fetch('https://api.trello.com/1/lists/' + encodeURIComponent(String(listId).trim()) + '?fields=name', {
+    headers: { Authorization: 'OAuth oauth_consumer_key="' + String(key).trim() + '", oauth_token="' + String(token).trim() + '"' },
+    muteHttpExceptions: true
+  });
+  var code = resp.getResponseCode();
+  if (code === 200) console.log('Trello OK. List found: ' + JSON.parse(resp.getContentText()).name);
+  else console.log('Trello check failed (HTTP ' + code + '). Re-check the key, token and list id.');
 }
 
 function json_(obj) {
