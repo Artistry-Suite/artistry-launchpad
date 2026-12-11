@@ -17,6 +17,12 @@
  *
  * Phone is required; email is optional (stored blank when not given, but it must be valid if given).
  *
+ * v1.10: two optional boxes, "work" (brief description of the work needed, up to 1000 characters, line breaks kept)
+ * and "heard" (how did you hear about us, up to 200 characters). They are saved to a dedicated column only if the Clients
+ * tab already has a matching header ("Work Needed" / "Work Description" / "Description of Work", or "How Heard" /
+ * "Referral Source" / "Heard About Us"); otherwise they are written into the Notes column as
+ * "Work needed: ...; Heard about us: ...". No columns are ever added. Older apps that don't send them still work.
+ *
  * Sheet rules: Client ID C-0001.. never reused, never add a second row for the same client,
  * Last Updated and Last Updated By on every write, never delete rows, Zip and Phone stored as plain text.
  * Rows created here get Added By = "Launchpad" and Last Updated By = "Launchpad" (column Q, if present).
@@ -141,6 +147,19 @@ function text_(v) { return v === null || v === undefined ? '' : String(v).replac
 // Never let a value start like a spreadsheet formula.
 function safe_(s) { return s.replace(/^[=+\-@\t\r]+/, '').trim(); }
 
+// Optional free text: strip control characters (keep line breaks only when asked), collapse spaces, trim, limit length.
+function freeText_(v, max, keepLines) {
+  var s = v === null || v === undefined ? '' : String(v);
+  s = s.replace(/\r\n?/g, '\n');
+  s = keepLines ? s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ') : s.replace(/[\u0000-\u001f\u007f]/g, ' ');
+  s = s.replace(/[^\S\n]+/g, ' ');
+  if (keepLines) s = s.split('\n').map(function (l) { return l.trim(); }).join('\n').replace(/\n{3,}/g, '\n\n');
+  s = safe_(s.trim());
+  if (s.length > max) s = safe_(s.slice(0, max).trim());
+  return s;
+}
+var WORK_MAX = 1000, HEARD_MAX = 200;
+
 function zipClean_(v) {
   var s = text_(v);
   if (/^\d{9}$/.test(s)) return s.slice(0, 5) + '-' + s.slice(5);
@@ -166,7 +185,8 @@ function clean_(d) {
   var phone = phoneDigits.slice(0, 3) + '-' + phoneDigits.slice(3, 6) + '-' + phoneDigits.slice(6);
   var lang = text_(d.lang).toLowerCase();
   lang = lang === 'es' ? 'Spanish' : lang === 'en' ? 'English' : '';
-  return { ok: true, name: name, street: street, city: city, state: state, zip: zip, phone: phone, email: email, lang: lang };
+  var work = freeText_(d.work, WORK_MAX, true), heard = freeText_(d.heard, HEARD_MAX, false);
+  return { ok: true, name: name, street: street, city: city, state: state, zip: zip, phone: phone, email: email, lang: lang, work: work, heard: heard };
 }
 
 /* ---------------- sheet ---------------- */
@@ -193,7 +213,9 @@ function cols_(sh) {
     ID: find('Client ID'), NAME: find('Client Name'), STREET: find('Street'), CITY: find('City'),
     STATE: find('State'), ZIP: find('Zip'), PHONE: find('Phone'), EMAIL: find('Email'),
     ADDED_BY: find('Added By'), DATE_ADDED: find('Date Added'), UPDATED: find('Last Updated'),
-    NOTES: find('Notes'), UPDATED_BY: find('Last Updated By')
+    NOTES: find('Notes'), UPDATED_BY: find('Last Updated By'),
+    WORK: find('Work Needed') || find('Work Description') || find('Description of Work'),
+    HEARD: find('How Heard') || find('Referral Source') || find('Heard About Us')
   };
   var need = ['ID', 'NAME', 'STREET', 'CITY', 'STATE', 'ZIP', 'PHONE', 'EMAIL', 'ADDED_BY', 'DATE_ADDED', 'UPDATED'];
   for (var i = 0; i < need.length; i++) if (!col[need[i]]) throw new Error('Missing column: ' + need[i]);
@@ -228,6 +250,14 @@ function put_(sh, row, col, val, fmt) {
   var cell = sh.getRange(row, col);
   if (fmt) cell.setNumberFormat(fmt);
   cell.setValue(val);
+}
+
+// Text for the Notes column when there is no dedicated column for a field.
+function extraNotes_(c, COL) {
+  var parts = [];
+  if (c.work && !COL.WORK) parts.push('Work needed: ' + c.work.replace(/\s*\n+\s*/g, ' '));
+  if (c.heard && !COL.HEARD) parts.push('Heard about us: ' + c.heard);
+  return parts.join('; ');
 }
 
 function store_(c) {
@@ -268,6 +298,17 @@ function store_(c) {
       }
     });
     var note = 'Launchpad resubmission ' + todayText_() + (diffs.length ? ' (sent different ' + diffs.join(', ') + ')' : '');
+    // Dedicated columns (only if they already exist): fill a blank cell; if it already says something else, keep it and note the new text.
+    var extraDiffs = [];
+    [[COL.WORK, c.work, 'work needed'], [COL.HEARD, c.heard, 'heard about us']].forEach(function (f) {
+      if (!f[0] || !f[1]) return;
+      var cur = String(r0[f[0] - 1] === null || r0[f[0] - 1] === undefined ? '' : r0[f[0] - 1]).trim();
+      if (!cur) put_(sh, rowNum, f[0], f[1]);
+      else if (cur.toLowerCase() !== f[1].toLowerCase()) extraDiffs.push(f[2] + ': ' + f[1].replace(/\s*\n+\s*/g, ' '));
+    });
+    var extra = extraNotes_(c, COL);
+    if (extraDiffs.length) extra = extra ? extra + '; ' + extraDiffs.join('; ') : extraDiffs.join('; ');
+    if (extra) note += ' (' + extra + ')';
     if (COL.NOTES) {
       var oldNotes = String(r0[COL.NOTES - 1] || '').trim();
       put_(sh, rowNum, COL.NOTES, safe_(oldNotes ? oldNotes + '; ' + note : note));
@@ -293,6 +334,10 @@ function store_(c) {
   put_(sh, row, COL.DATE_ADDED, t, 'yyyy-mm-dd');
   put_(sh, row, COL.UPDATED, t, 'yyyy-mm-dd');
   put_(sh, row, COL.UPDATED_BY, APP_NAME);
+  if (COL.WORK && c.work) put_(sh, row, COL.WORK, c.work);
+  if (COL.HEARD && c.heard) put_(sh, row, COL.HEARD, c.heard);
+  var extraNew = extraNotes_(c, COL);
+  if (COL.NOTES && extraNew) put_(sh, row, COL.NOTES, safe_(extraNew));
   return { ok: true, created: true, id: id };
 }
 
@@ -312,6 +357,8 @@ function trelloText_(c, stored) {
     '**Address:** ' + md_(c.street + ', ' + c.city + ', ' + c.state + ' ' + c.zip),
     '**Map:** ' + maps
   ];
+  if (c.work) lines.push('**Work needed:** ' + md_(c.work).replace(/\n/g, '  \n'));
+  if (c.heard) lines.push('**Heard about us:** ' + md_(c.heard));
   if (c.lang) lines.push('**Language:** ' + c.lang);
   if (id) lines.push('**Client ID:** ' + id + (stored.matched ? ' (returning client, sent the form again)' : ' (new client)'));
   lines.push('**Submitted:** ' + when);
@@ -379,6 +426,8 @@ function notify_(c, stored, cardUrl) {
       'Name: ' + c.name, 'Phone: ' + c.phone + ' (call: ' + telHref + ')', 'Email: ' + (c.email || '(none)'),
       'Address: ' + addr, 'Map: ' + maps, 'Client ID: ' + (id || '(not available)') + ' - ' + kind, 'Sent: ' + when
     ];
+    if (c.work) plain.push('Work needed: ' + c.work);
+    if (c.heard) plain.push('Heard about us: ' + c.heard);
     if (cardUrl) plain.push('Trello card: ' + cardUrl);
     var html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">' +
       '<p><b>A client just sent their info through Launchpad.</b></p>' +
@@ -386,6 +435,8 @@ function notify_(c, stored, cardUrl) {
       'Phone: <a href="' + esc_(telHref) + '">' + esc_(c.phone) + '</a><br>' +
       'Email: ' + (c.email ? '<a href="mailto:' + esc_(c.email) + '">' + esc_(c.email) + '</a>' : '(none)') + '<br>' +
       'Address: <a href="' + esc_(maps) + '">' + esc_(addr) + '</a></p>' +
+      ((c.work || c.heard) ? '<p>' + (c.work ? '<b>Work needed:</b> ' + esc_(c.work).replace(/\n/g, '<br>') : '') +
+        (c.work && c.heard ? '<br>' : '') + (c.heard ? '<b>Heard about us:</b> ' + esc_(c.heard) : '') + '</p>' : '') +
       '<p>Client ID: ' + esc_(id || '(not available)') + ' &ndash; ' + esc_(kind) + '<br>Sent: ' + esc_(when) + '</p>' +
       (cardUrl ? '<p><a href="' + esc_(cardUrl) + '">Open the Trello card</a></p>' : '') +
       '</div>';

@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.9";
+  var APP_VERSION = "v1.10";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -29,7 +29,7 @@
       warnNote: "You can still submit.",
       contactHint: "",
       contactNeed: "",
-      hub: "Hub", share: "Share link", shareTitle: "Artistry Pavers – Client info", shareText: "Please fill in your info for your Artistry Pavers estimate.", linkCopied: "Link copied", optional: "(optional)", langEn: "English", langEs: "Spanish",
+      hub: "Hub", share: "Share link", shareTitle: "Artistry Pavers – Client info", shareText: "Please fill in your info for your Artistry Pavers estimate.", linkCopied: "Link copied", optional: "(optional)", work: "Brief description of the work needed", workPh: "e.g. New paver driveway, about 600 sq ft", heard: "How did you hear about us?", heardPh: "e.g. A neighbor, Google, Instagram", langEn: "English", langEs: "Spanish",
       submit: "Submit", language: "Language", appearance: "Appearance", dark: "Dark", light: "Light",
       connection: "Connection", checking: "Checking…", connected: "Connected", notConnected: "Not connected",
       sheetTitle: "Client list connection", sheetD: "Shared with other Artistry apps on this device.",
@@ -65,7 +65,7 @@
       warnNote: "Aun así puede enviar.",
       contactHint: "",
       contactNeed: "",
-      hub: "Central", share: "Compartir enlace", shareTitle: "Artistry Pavers – Client info", shareText: "Por favor llene su información para su estimado de Artistry Pavers.", linkCopied: "Enlace copiado", optional: "(opcional)", langEn: "Inglés", langEs: "Español",
+      hub: "Central", share: "Compartir enlace", shareTitle: "Artistry Pavers – Client info", shareText: "Por favor llene su información para su estimado de Artistry Pavers.", linkCopied: "Enlace copiado", optional: "(opcional)", work: "Breve descripción del trabajo que necesita", workPh: "ej. Entrada nueva de adoquines, unos 600 pies cuadrados", heard: "¿Cómo se enteró de nosotros?", heardPh: "ej. Un vecino, Google, Instagram", langEn: "Inglés", langEs: "Español",
       submit: "Enviar", language: "Idioma", appearance: "Apariencia", dark: "Oscuro", light: "Claro",
       connection: "Conexión", checking: "Verificando…", connected: "Conectado", notConnected: "Sin conexión",
       sheetTitle: "Conexión de la lista de clientes", sheetD: "Compartida con otras apps de Artistry en este dispositivo.",
@@ -206,13 +206,23 @@
 
   /* ---------------- form ---------------- */
   var FIELDS = ["name", "street", "city", "state", "zip", "phone", "email"];
-  var F = { name: $("f-name"), street: $("f-street"), city: $("f-city"), state: $("f-state"), zip: $("f-zip"), phone: $("f-phone"), email: $("f-email"), hp: $("f-hp") };
+  var F = { name: $("f-name"), street: $("f-street"), city: $("f-city"), state: $("f-state"), zip: $("f-zip"), phone: $("f-phone"), email: $("f-email"), work: $("f-work"), heard: $("f-heard"), hp: $("f-hp") };
   var btn = $("submit-btn");
   var touched = {}, formOpenedAt = 0, sending = false, triedSubmit = false, picked = null, swUpdateWaiting = false;
   function onFormShown() { if (!formOpenedAt) formOpenedAt = Date.now(); renderPickBtn(); validate(); }
 
   function clean(v) { return String(v || "").replace(/\s+/g, " ").trim(); }
   function safe(v) { return clean(v).replace(/^[=+\-@\t\r]+/, "").trim(); }   // a value must never start like a spreadsheet formula
+  var WORK_MAX = 1000, HEARD_MAX = 200;
+  // Optional free text: trim, collapse spaces (keep line breaks in the work description), strip formula-like starts, limit length.
+  function freeText(v, max, keepLines) {
+    var s = String(v || "").replace(/\r\n?/g, "\n");
+    s = keepLines ? s.replace(/[^\S\n]+/g, " ") : s.replace(/\s+/g, " ");
+    if (keepLines) s = s.split("\n").map(function (l) { return l.trim(); }).join("\n").replace(/\n{3,}/g, "\n\n");
+    s = s.trim().replace(/^[=+\-@\t\r]+/, "").trim();
+    if (s.length > max) s = s.slice(0, max).trim().replace(/^[=+\-@\t\r]+/, "").trim();
+    return s;
+  }
   function digits(v) { return String(v || "").replace(/\D/g, ""); }
   function looksLikeEmail(v) { v = clean(v); return v.length <= 120 && /^[^\s@=+]+@[^\s@]+\.[A-Za-z]{2,}$/.test(v); }
   function looksLikeZip(v) { return /^\d{5}(-\d{4})?$|^\d{9}$/.test(clean(v)); }
@@ -371,7 +381,17 @@
       zip: clean(src.zip), phone: formatPhone(src.phone), email: clean(src.email).toLowerCase() };
   }
   function formContact() {
-    var o = {}; FIELDS.forEach(function (k) { o[k] = F[k].value; }); return snapshot(o);
+    var o = {}; FIELDS.forEach(function (k) { o[k] = F[k].value; });
+    o = snapshot(o);
+    o.work = freeText(F.work.value, WORK_MAX, true);      // optional
+    o.heard = freeText(F.heard.value, HEARD_MAX, false);  // optional
+    return o;
+  }
+  function extraNote(contact) {
+    var parts = [];
+    if (contact.work) parts.push("Work needed: " + contact.work.replace(/\s*\n+\s*/g, " "));
+    if (contact.heard) parts.push("Heard about us: " + contact.heard);
+    return parts.join("; ");
   }
   function fillContact(src) {
     src = src || {};
@@ -389,7 +409,7 @@
     return Array.prototype.map.call(a, function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
   }
   function resetForm() {
-    FIELDS.concat(["hp"]).forEach(function (k) { F[k].value = ""; });
+    FIELDS.concat(["work", "heard", "hp"]).forEach(function (k) { F[k].value = ""; });
     F.state.value = "FL";
     touched = {}; triedSubmit = false; formOpenedAt = 0; picked = null; renderLinked(); hideSugg();
     $("pick-panel").classList.add("hidden");
@@ -481,6 +501,7 @@
     var body = {
       name: rec.contact.name, street: rec.contact.street, city: rec.contact.city, state: rec.contact.state,
       zip: rec.contact.zip, phone: rec.contact.phone, email: rec.contact.email,
+      work: rec.contact.work || "", heard: rec.contact.heard || "", lang: settings.lang === "es" ? "es" : "en",
       hp: rec.hp || "", sid: rec.sid, elapsed: Math.max(0, Date.now() - (rec.openedAt || Date.now()))
     };
     return doorRequest("submit", body).then(function () { return { status: "ok" }; }, function (err) {
@@ -509,6 +530,9 @@
       if (id) { var row = findById(r.list, id); if (row) base = row; }
       else { var m = findClientMatch(r.list, rec.contact.name, rec.contact.street); if (m) { id = m.id; base = m; matched = true; } }  // duplicate guard
       var payload = buildPayload(rec.contact, id, base, matched);
+      // Staff path uses the shared sheet script, which knows no "work"/"heard" fields: for a NEW client only, put them in Notes
+      // (the same text the public-door script writes). Existing rows' Notes are never overwritten.
+      if (!id) { var xn = extraNote(rec.contact); if (xn) payload.notes = xn; }
       return sheetUpsert(payload).then(function (j) {
         var row2 = {}; FIELDS.forEach(function (k) { if (payload[k] != null) row2[k] = payload[k]; });
         row2.id = j.id || id; if (row2.id) patchCache(Object.assign(id ? {} : { phone: "", email: "", city: "", state: "", zip: "" }, row2));
@@ -803,7 +827,8 @@
     if (txEl && !txEl.classList.contains("hidden")) return true;
     if (doneEl && !doneEl.classList.contains("hidden")) return true;
     if (clean(F.name.value) || clean(F.street.value) || clean(F.city.value) ||
-        clean(F.zip.value) || clean(F.phone.value) || clean(F.email.value)) return true;
+        clean(F.zip.value) || clean(F.phone.value) || clean(F.email.value) ||
+        clean(F.work.value) || clean(F.heard.value)) return true;
     return clean(F.state.value).toUpperCase() !== "FL";
   }
   function showUpdateBar() {
