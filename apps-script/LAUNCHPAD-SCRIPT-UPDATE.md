@@ -1,3 +1,64 @@
+# Launchpad script update for v1.11: the project photo (about 5 minutes)
+
+**What this does.** Clients can add ONE photo of the area. It lands **inside the Trello card, under Attachments**. It is **not** the card cover, so the
+front of the card in your list looks exactly like it does today. You open the card and see the photo next to the address.
+The sheet only gets a short note in **Notes**: "Photo attached in Trello". The alert email gets a line "Photo: attached in Trello card".
+If the photo ever fails, the client's info, the sheet row, the Trello card and the email **still happen** and the Notes say "Photo upload failed".
+
+**What you do NOT need.** No new Trello key, no new token, no new permission, no "Review permissions" box, and you do **not** touch
+`appsscript.json` (it stays exactly as it is). You only paste one file and make a new version.
+
+**Do this part first, and tell Grok Bot "done". Grok Bot publishes the app after that**, so no client can send a photo before the script is ready to receive it.
+
+Take your time. Do one step, then do the next. A computer is easiest. On your Galaxy it works in Chrome with "Desktop site" turned on.
+
+## Step 1. Open the Launchpad script
+
+1. Go to **https://script.google.com** and make sure you are signed in as the same Google account as before (the one that owns the sheet).
+2. Click the project called **Artistry Launchpad**. (Not the Artistry Estimates one.)
+3. On the left, click the **Editor** icon (it looks like `<>`). You should see a file called **Code.gs**.
+
+## Step 2. Paste the new code
+
+1. Click **Code.gs** on the left so it opens in the middle.
+2. Click once anywhere in the code. Press **Ctrl + A** (on a Mac, **Cmd + A**). All the code turns blue.
+3. Press **Delete** (or Backspace). The page is now empty.
+4. Open the new **Code.gs** file Grok Bot sent you, press **Ctrl + A** in it, then **Ctrl + C** to copy.
+5. Go back to the script editor, click inside the empty page, and press **Ctrl + V** to paste.
+6. Click the **Save** icon at the top (it looks like a floppy disk), or press **Ctrl + S**.
+7. Quick check: near the top of the code, find the line that starts with **var SHEET_ID =** and make sure the long code between the quote marks is there (not empty).
+   The Code.gs Grok Bot sent has it filled in already.
+
+## Step 3. Make the new version live (do NOT make a new deployment)
+
+1. At the top right, click the blue **Deploy** button.
+2. Click **Manage deployments**.
+3. You will see your existing deployment. Click the **pencil icon (Edit)** on it.
+4. Find the box called **Version**. Click it and choose **New version**.
+5. Click the blue **Deploy** button at the bottom.
+6. If Google asks for permission, it should not this time. If it does, click Allow, and tell Grok Bot.
+7. Click **Done**.
+
+**Very important:** never click **New deployment**. That would change the web address and the app would stop reaching the script.
+Your web app address ends in **...ZDUXXCb5FL/exec**; the deployment ID stays `AKfycbymFCvYqXY3wV3HMVk9uLBgNRm9cGEXzF3xi3LLWLagTU-7Kv43t0dfE3ZDUXXCb5FL`.
+After step 5 it should show the same ID as before.
+
+## Step 4. Tell Grok Bot
+
+Reply **"done"**. Grok Bot will then publish the app update and send ONE clearly marked **TEST** photo submission to check it.
+You will see a card named like "TEST ... - ..." at the top of VISITAS PENDIENTES. **Open it and look under Attachments**: the photo should be inside, and the
+front of the card should show no big picture. When you are done looking, archive the TEST card.
+
+## If something looks off
+
+- **The photo shows big on the front of the card:** tell Grok Bot. (Quick fix on the card: open it, click the photo's three dots, choose **Remove cover**.)
+- **Notes say "Photo upload failed":** the client's info still arrived. Tell Grok Bot; it's usually a Trello hiccup and the client can text you the picture.
+- **You want the previous version back:** in the editor, **Deploy > Manage deployments > pencil > Version**, choose the previous version number, **Deploy**.
+
+---
+
+# The earlier setup (v1.9 / v1.10). Already done, kept for reference
+
 # Launchpad script update (one paste, one redeploy, about 10 minutes)
 
 This one update turns on three things in the Launchpad script:

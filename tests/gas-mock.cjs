@@ -7,6 +7,7 @@ function makeEnv(initialRows, opts = {}) {
   const range = (r, c, nr = 1, nc = 1) => ({
     getValues() { const out = []; for (let i = 0; i < nr; i++) { const row = []; for (let j = 0; j < nc; j++) { const v = (grid[r - 1 + i] || [])[c - 1 + j]; row.push(v === undefined ? '' : v); } out.push(row); } return out; },
     setValues(vals) { vals.forEach((row, i) => row.forEach((v, j) => { while (grid.length < r + i) grid.push([]); grid[r - 1 + i][c - 1 + j] = v; })); return this; },
+    getValue() { return this.getValues()[0][0]; },
     setValue(v) { if (typeof v === 'string' && v.startsWith('=')) throw new Error('FORMULA WRITTEN: ' + v); return this.setValues([[v]]); },
     setNumberFormat(f) { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) formats[(r + i) + ':' + (c + j)] = f; return this; },
     setNumberFormats(fs_) { fs_.forEach((row, i) => row.forEach((f, j) => formats[(r + i) + ':' + (c + j)] = f)); return this; },
@@ -23,7 +24,9 @@ function makeEnv(initialRows, opts = {}) {
     CacheService: { getScriptCache: () => ({ get: k => cache.has(k) ? cache.get(k) : null, put: (k, v) => cache.set(k, v) }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props.has(k) ? props.get(k) : null, setProperty: (k, v) => props.set(k, v), getProperties: () => Object.fromEntries(props), deleteProperty: k => props.delete(k) }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock() {}, releaseLock() {} }) },
-    Utilities: { formatDate: fmtDate },
+    Utilities: { formatDate: fmtDate,
+      base64Decode: (str) => { if (!/^[A-Za-z0-9+\/]*={0,2}$/.test(str)) throw new Error('Invalid base64'); return Array.from(Buffer.from(str, 'base64'), b => (b > 127 ? b - 256 : b)); },
+      newBlob: (bytes, type, name) => ({ __blob: true, _bytes: Buffer.from(bytes.map(b => b & 255)), getBytes() { return Array.from(this._bytes, b => (b > 127 ? b - 256 : b)); }, getContentType: () => type, getName: () => name }) },
     encodeURIComponent,
     MailApp: { sendEmail(o) { if (mailHandler) mailHandler(o); mailCalls.push(o); } },
     Session: { getEffectiveUser: () => ({ getEmail: () => opts.owner === undefined ? 'victor@example.com' : opts.owner }) },
@@ -35,6 +38,7 @@ function makeEnv(initialRows, opts = {}) {
   if (opts.sheetId) code = code.replace("var SHEET_ID = '';", `var SHEET_ID = '${opts.sheetId}';`);
   vm.runInContext(code, ctx);
   const call = (params) => JSON.parse(ctx.doGet({ parameter: params }).s);
-  return { ctx, grid, formats, cache, props, call, fetchCalls, mailCalls, setMail: (h) => { mailHandler = h; }, setFetch: (h) => { fetchHandler = h; }, resetRate: () => cache.delete('lp_rate') };
+  const post = (obj) => JSON.parse(ctx.doPost({ postData: { contents: typeof obj === 'string' ? obj : JSON.stringify(obj) } }).s);
+  return { ctx, grid, formats, cache, props, call, post, fetchCalls, mailCalls, setMail: (h) => { mailHandler = h; }, setFetch: (h) => { fetchHandler = h; }, resetRate: () => cache.delete('lp_rate') };
 }
 module.exports = { makeEnv };

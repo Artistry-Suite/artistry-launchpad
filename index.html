@@ -88,6 +88,19 @@
       <label class="lbl second" for="f-heard"><span data-i18n="heard">How did you hear about us?</span> <span class="opt" data-i18n="optional">(optional)</span></label>
       <input class="field" id="f-heard" name="heard" type="text" maxlength="200" autocapitalize="sentences" enterkeyhint="done" data-i18n-ph="heardPh" placeholder="e.g. A neighbor, Google, Instagram">
 
+      <div class="photo-box" id="photo-box">
+        <label class="lbl second" for="photo-pick"><span data-i18n="photo">Add a photo of the area</span> <span class="opt" data-i18n="optional">(optional)</span></label>
+        <input type="file" id="f-photo" class="photo-file" accept="image/*" tabindex="-1" aria-hidden="true">
+        <button type="button" class="photo-pick" id="photo-pick" data-i18n="photoChoose">Take or choose a photo</button>
+        <div class="photo-preview hidden" id="photo-preview">
+          <img id="photo-img" alt="" width="320" height="240">
+          <p class="photo-meta" id="photo-meta"></p>
+          <button type="button" class="ghost small" id="photo-remove" data-i18n="photoRemove">Remove photo</button>
+        </div>
+        <p class="hint" id="photo-hint" data-i18n="photoHint">One photo is plenty: just the area where the work will be done.</p>
+        <p class="hint bad hidden" id="photo-err" role="alert"></p>
+      </div>
+
       <div class="hp-wrap" aria-hidden="true">
         <label for="f-hp">Leave this empty</label>
         <input id="f-hp" name="lp_fax_confirm" type="text" tabindex="-1" autocomplete="off">
@@ -129,7 +142,7 @@
         <p class="hint" id="sheet-status"></p>
       </div>
     </section>
-    <p class="version" id="version-label">Artistry Launchpad · v1.10</p>
+    <p class="version" id="version-label">Artistry Launchpad · v1.11</p>
   </div>
   </div>
 
@@ -201,7 +214,7 @@
     <button type="button" class="gear" id="go-settings" data-sound="none" data-i18n-aria="settings" aria-label="Settings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.14 12.94a7.5 7.5 0 0 0 .06-.94 7.5 7.5 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.48a.5.5 0 0 0 .12.64l2.03 1.58a7.5 7.5 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.3.6.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54c.05.24.25.42.49.42h3.8c.24 0 .45-.18.49-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96c.22.08.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg>
     </button>
-    <p class="start-version" id="start-version">v1.10</p>
+    <p class="start-version" id="start-version">v1.11</p>
   </div>
 
   <div id="toast" role="status" aria-live="polite"></div>

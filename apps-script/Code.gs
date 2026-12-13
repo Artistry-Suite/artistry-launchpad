@@ -23,6 +23,13 @@
  * "Referral Source" / "Heard About Us"); otherwise they are written into the Notes column as
  * "Work needed: ...; Heard about us: ...". No columns are ever added. Older apps that don't send them still work.
  *
+ * v1.11: one optional project photo. The app shrinks it to a JPEG (about 1600 px) and sends it as base64 in a POST body
+ * (fields "photo", plus "photoName"/"photoType" which are ignored: the real type is read from the file itself).
+ * The script checks it (JPEG, PNG or WebP only, at most 3 MB after decoding, one photo), and after the Trello card exists it
+ * attaches the photo INSIDE the card (Trello "create attachment", setCover=false, so it is NOT the card cover and does not show
+ * on the front of the card). A photo problem never blocks the sheet row, the card or the email. The Notes column gets
+ * "Photo attached in Trello" or "Photo upload failed". The photo itself is never stored in the sheet. No new permissions are needed.
+ *
  * Sheet rules: Client ID C-0001.. never reused, never add a second row for the same client,
  * Last Updated and Last Updated By on every write, never delete rows, Zip and Phone stored as plain text.
  * Rows created here get Added By = "Launchpad" and Last Updated By = "Launchpad" (column Q, if present).
@@ -55,6 +62,11 @@ var MIN_FILL_MS = 4000;          // a real person needs at least ~4 s to fill th
 var RATE_MAX = 6;                // accepted submissions...
 var RATE_WINDOW_S = 600;         // ...per 10 minutes, across everyone
 var DAY_MAX = 60;                // hard daily ceiling
+
+// Photo limits (v1.11)
+var PHOTO_MAX_BYTES = 3 * 1024 * 1024;                       // decoded photo, hard limit
+var PHOTO_B64_MAX = Math.ceil(PHOTO_MAX_BYTES / 3) * 4 + 8;   // the same limit as base64 text, checked before decoding
+var PHOTO_MIN_BYTES = 100;
 
 /* ---------------- entry points ---------------- */
 
@@ -111,8 +123,11 @@ function handleSubmit_(d) {
       try { lock.releaseLock(); } catch (x) {}
     }
     // 5) Saved. Now (outside the lock, and never able to fail the submission) make the Trello card.
-    var cardUrl = trelloCard_(c, stored);
-    notify_(c, stored, cardUrl);
+    if (c.photo.has) c.photoStatus = c.photo.ok ? 'attached' : 'failed';   // 'attached' is confirmed only after Trello accepts it
+    var card = trelloCard_(c, stored);
+    if (c.photo.has && !(card.id && c.photoStatus === 'attached')) c.photoStatus = 'failed';
+    if (c.photo.has) notePhoto_(stored, c.photoStatus);
+    notify_(c, stored, card.url);
     return { ok: true };
   } catch (err) {
     console.error(err);
@@ -186,7 +201,31 @@ function clean_(d) {
   var lang = text_(d.lang).toLowerCase();
   lang = lang === 'es' ? 'Spanish' : lang === 'en' ? 'English' : '';
   var work = freeText_(d.work, WORK_MAX, true), heard = freeText_(d.heard, HEARD_MAX, false);
-  return { ok: true, name: name, street: street, city: city, state: state, zip: zip, phone: phone, email: email, lang: lang, work: work, heard: heard };
+  return { ok: true, name: name, street: street, city: city, state: state, zip: zip, phone: phone, email: email, lang: lang, work: work, heard: heard,
+           photo: photo_(d), photoStatus: '' };
+}
+
+// Optional project photo (v1.11). Never makes the submission fail: a bad photo is just marked not usable.
+// Returns { has: false } (none sent), { has: true, ok: false } (sent, but not usable) or { has: true, ok: true, bytes, mime, ext }.
+function photo_(d) {
+  var raw = d.photo;
+  if (raw === null || raw === undefined || raw === '') return { has: false };
+  var bad = function (why) { console.error('Photo not used: ' + why); return { has: true, ok: false }; };
+  if (typeof raw !== 'string') return bad('not text (only one photo is allowed)');
+  var b64 = raw.replace(/^data:[^,]{0,80},/, '').replace(/\s+/g, '');
+  if (b64.length > PHOTO_B64_MAX) return bad('too large');
+  if (b64.length < 8 || !/^[A-Za-z0-9+\/]+={0,2}$/.test(b64)) return bad('not base64');
+  var bytes;
+  try { bytes = Utilities.base64Decode(b64); } catch (e) { return bad('could not decode'); }
+  if (!bytes || bytes.length < PHOTO_MIN_BYTES) return bad('too small');
+  if (bytes.length > PHOTO_MAX_BYTES) return bad('too large');
+  function b(i) { return bytes[i] & 255; }
+  var mime = '', ext = '';
+  if (b(0) === 0xFF && b(1) === 0xD8 && b(2) === 0xFF) { mime = 'image/jpeg'; ext = 'jpg'; }
+  else if (b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4E && b(3) === 0x47 && b(4) === 0x0D && b(5) === 0x0A && b(6) === 0x1A && b(7) === 0x0A) { mime = 'image/png'; ext = 'png'; }
+  else if (b(0) === 0x52 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x46 && b(8) === 0x57 && b(9) === 0x45 && b(10) === 0x42 && b(11) === 0x50) { mime = 'image/webp'; ext = 'webp'; }
+  else return bad('not a JPEG, PNG or WebP image');
+  return { has: true, ok: true, bytes: bytes, mime: mime, ext: ext };
 }
 
 /* ---------------- sheet ---------------- */
@@ -315,7 +354,7 @@ function store_(c) {
     }
     put_(sh, rowNum, COL.UPDATED, today_(), 'yyyy-mm-dd');
     put_(sh, rowNum, COL.UPDATED_BY, APP_NAME);
-    return { ok: true, matched: true, id: String(r0[COL.ID - 1] || '').trim() };
+    return { ok: true, matched: true, id: String(r0[COL.ID - 1] || '').trim(), row: rowNum, notesCol: COL.NOTES };
   }
 
   // New client: next ID (highest existing number + 1, never reused).
@@ -338,7 +377,26 @@ function store_(c) {
   if (COL.HEARD && c.heard) put_(sh, row, COL.HEARD, c.heard);
   var extraNew = extraNotes_(c, COL);
   if (COL.NOTES && extraNew) put_(sh, row, COL.NOTES, safe_(extraNew));
-  return { ok: true, created: true, id: id };
+  return { ok: true, created: true, id: id, row: row, notesCol: COL.NOTES };
+}
+
+// After the Trello step: add "Photo attached in Trello" / "Photo upload failed" to the end of this row's Notes. Never throws.
+function notePhoto_(stored, status) {
+  try {
+    if (!stored || !stored.row || !stored.notesCol) return;
+    var line = status === 'attached' ? 'Photo attached in Trello' : 'Photo upload failed';
+    var lock = LockService.getScriptLock();
+    if (!lock.tryLock(10000)) { console.error('Photo note skipped: sheet busy'); return; }
+    try {
+      var cell = sheet_().getRange(stored.row, stored.notesCol);
+      var old = String(cell.getValue() || '').trim();
+      cell.setValue(safe_(old ? old + '; ' + line : line));
+    } finally {
+      try { lock.releaseLock(); } catch (x) {}
+    }
+  } catch (err) {
+    console.error('Photo note failed: ' + String(err && err.message || err).slice(0, 150));
+  }
 }
 
 /* ---------------- Trello card (optional, never blocks the client) ---------------- */
@@ -359,6 +417,7 @@ function trelloText_(c, stored) {
   ];
   if (c.work) lines.push('**Work needed:** ' + md_(c.work).replace(/\n/g, '  \n'));
   if (c.heard) lines.push('**Heard about us:** ' + md_(c.heard));
+  if (c.photo && c.photo.has) lines.push(c.photoStatus === 'failed' ? '**Photo:** the client added one, but it could not be attached' : '**Photo:** attached in Trello card');
   if (c.lang) lines.push('**Language:** ' + c.lang);
   if (id) lines.push('**Client ID:** ' + id + (stored.matched ? ' (returning client, sent the form again)' : ' (new client)'));
   lines.push('**Submitted:** ' + when);
@@ -372,32 +431,71 @@ function trelloText_(c, stored) {
 
 function whenText_() { return Utilities.formatDate(new Date(), TZ, 'MMM d, yyyy h:mm a') + ' ET'; }
 
-// Returns the new card's web address, or '' if no card was made. Never throws.
+// Returns { url, id } of the new card ('' for both if no card was made). Never throws.
+// If the client sent a usable photo it is attached inside the card (never as the cover); a photo problem never undoes the card.
 function trelloCard_(c, stored) {
+  var out = { url: '', id: '' };
   try {
     var props = PropertiesService.getScriptProperties();
     var key = props.getProperty('TRELLO_KEY'), token = props.getProperty('TRELLO_TOKEN'), listId = props.getProperty('TRELLO_LIST_ID');
-    if (!key || !token || !listId) return '';                    // not set up: skip quietly
+    if (!key || !token || !listId) return out;                   // not set up: skip quietly
     listId = String(listId).trim();
-    if (!/^[0-9a-f]{24}$/i.test(listId)) { console.error('Trello skipped: TRELLO_LIST_ID is not a 24-character list id'); return ''; }
+    if (!/^[0-9a-f]{24}$/i.test(listId)) { console.error('Trello skipped: TRELLO_LIST_ID is not a 24-character list id'); return out; }
+    var auth = 'OAuth oauth_consumer_key="' + String(key).trim() + '", oauth_token="' + String(token).trim() + '"';
     var t = trelloText_(c, stored);
     var resp = UrlFetchApp.fetch(TRELLO_CARDS_URL, {
       method: 'post',
-      headers: { Authorization: 'OAuth oauth_consumer_key="' + String(key).trim() + '", oauth_token="' + String(token).trim() + '"' },
+      headers: { Authorization: auth },
       payload: { idList: listId, name: t.name, desc: t.desc, pos: 'top' },
       muteHttpExceptions: true
     });
     var code = resp.getResponseCode();
-    if (code < 200 || code >= 300) { console.error('Trello card not created (HTTP ' + code + ')'); return ''; }
-    try {
-      var u = String(JSON.parse(resp.getContentText()).shortUrl || '');
-      return /^https:\/\/trello\.com\/c\/[A-Za-z0-9]+$/.test(u) ? u : '';
-    } catch (e2) { return ''; }
+    if (code < 200 || code >= 300) { console.error('Trello card not created (HTTP ' + code + ')'); return out; }
+    var info = {};
+    try { info = JSON.parse(resp.getContentText()) || {}; } catch (e2) { info = {}; }
+    var u = String(info.shortUrl || '');
+    out.url = /^https:\/\/trello\.com\/c\/[A-Za-z0-9]+$/.test(u) ? u : '';
+    var cardId = String(info.id || '');
+    out.id = /^[0-9a-f]{24}$/i.test(cardId) ? cardId : '';
+    if (c.photo && c.photo.has && c.photo.ok) {
+      var attached = false;
+      try { attached = !!out.id && attachPhoto_(out.id, c.photo, auth); }
+      catch (pe) { console.error('Photo upload failed: ' + String(pe && pe.message || pe).replace(/[A-Za-z0-9]{24,}/g, '***').slice(0, 150)); }
+      if (!attached) {
+        c.photoStatus = 'failed';
+        if (out.id) {      // make the card say so, best effort
+          try {
+            UrlFetchApp.fetch(TRELLO_CARDS_URL + '/' + out.id, {
+              method: 'put', headers: { Authorization: auth }, payload: { desc: trelloText_(c, stored).desc }, muteHttpExceptions: true
+            });
+          } catch (pe2) { console.error('Card note about the photo failed'); }
+        }
+      }
+    }
+    return out;
   } catch (err) {
     // Log only a short message; never the key, token or client details.
     console.error('Trello card failed: ' + String(err && err.message || err).replace(/[A-Za-z0-9]{24,}/g, '***').slice(0, 200));
-    return '';
+    return out;
   }
+}
+
+// Trello "create attachment": POST /1/cards/{id}/attachments with the file (multipart). setCover=false keeps the photo INSIDE the
+// card (under Attachments) instead of making it the card cover / a big picture on the front of the card. Trello documents setCover
+// as a query parameter, so it is in the address (and repeated in the form). Returns true only if Trello accepted the photo.
+function attachPhoto_(cardId, photo, auth) {
+  var name = 'Project photo.' + photo.ext;
+  var blob = Utilities.newBlob(photo.bytes, photo.mime, name);
+  var url = TRELLO_CARDS_URL + '/' + cardId + '/attachments?setCover=false&name=' + encodeURIComponent(name) + '&mimeType=' + encodeURIComponent(photo.mime);
+  var resp = UrlFetchApp.fetch(url, {
+    method: 'post',
+    headers: { Authorization: auth },
+    payload: { file: blob, name: name, mimeType: photo.mime, setCover: 'false' },     // an object with a file = sent as multipart
+    muteHttpExceptions: true
+  });
+  var code = resp.getResponseCode();
+  if (code < 200 || code >= 300) { console.error('Photo upload failed (HTTP ' + code + ')'); return false; }
+  return true;
 }
 
 /* ---------------- email alert to Victor (never blocks the client) ---------------- */
@@ -428,6 +526,8 @@ function notify_(c, stored, cardUrl) {
     ];
     if (c.work) plain.push('Work needed: ' + c.work);
     if (c.heard) plain.push('Heard about us: ' + c.heard);
+    var photoLine = !(c.photo && c.photo.has) ? '' : c.photoStatus === 'attached' ? 'Photo: attached in Trello card' : 'Photo: the client added one, but it could not be attached';
+    if (photoLine) plain.push(photoLine);
     if (cardUrl) plain.push('Trello card: ' + cardUrl);
     var html = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5">' +
       '<p><b>A client just sent their info through Launchpad.</b></p>' +
@@ -437,6 +537,7 @@ function notify_(c, stored, cardUrl) {
       'Address: <a href="' + esc_(maps) + '">' + esc_(addr) + '</a></p>' +
       ((c.work || c.heard) ? '<p>' + (c.work ? '<b>Work needed:</b> ' + esc_(c.work).replace(/\n/g, '<br>') : '') +
         (c.work && c.heard ? '<br>' : '') + (c.heard ? '<b>Heard about us:</b> ' + esc_(c.heard) : '') + '</p>' : '') +
+      (photoLine ? '<p><b>Photo:</b> ' + esc_(photoLine.slice(7)) + '</p>' : '') +
       '<p>Client ID: ' + esc_(id || '(not available)') + ' &ndash; ' + esc_(kind) + '<br>Sent: ' + esc_(when) + '</p>' +
       (cardUrl ? '<p><a href="' + esc_(cardUrl) + '">Open the Trello card</a></p>' : '') +
       '</div>';

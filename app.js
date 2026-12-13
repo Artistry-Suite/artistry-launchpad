@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.10";
+  var APP_VERSION = "v1.11";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -30,6 +30,12 @@
       contactHint: "",
       contactNeed: "",
       hub: "Hub", share: "Share link", shareTitle: "Artistry Pavers – Client info", shareText: "Please fill in your info for your Artistry Pavers estimate.", linkCopied: "Link copied", optional: "(optional)", work: "Brief description of the work needed", workPh: "e.g. New paver driveway, about 600 sq ft", heard: "How did you hear about us?", heardPh: "e.g. A neighbor, Google, Instagram", langEn: "English", langEs: "Spanish",
+      photo: "Add a photo of the area", photoChoose: "Take or choose a photo", photoRemove: "Remove photo", photoBusy: "Getting your photo ready…",
+      photoHint: "One photo is plenty: just the area where the work will be done.", photoReady: "Photo ready ({kb} KB)",
+      photoErrType: "That file isn't a photo. Please choose a picture, or send your information without one.",
+      photoErrRead: "We couldn't open that photo (some iPhone photo types can't be read here). Please pick a different one, or send your information without a photo. Everything else will still go through.",
+      photoErrBig: "That photo is too large to prepare. Please pick a different one, or send without a photo.",
+      thanksNoPhoto: "Thanks! Your information was sent, but the photo didn't make it. Artistry Pavers may ask you to text it to them. We'll reach out soon to schedule your visit.",
       submit: "Submit", language: "Language", appearance: "Appearance", dark: "Dark", light: "Light",
       connection: "Connection", checking: "Checking…", connected: "Connected", notConnected: "Not connected",
       sheetTitle: "Client list connection", sheetD: "Shared with other Artistry apps on this device.",
@@ -66,6 +72,12 @@
       contactHint: "",
       contactNeed: "",
       hub: "Central", share: "Compartir enlace", shareTitle: "Artistry Pavers – Client info", shareText: "Por favor llene su información para su estimado de Artistry Pavers.", linkCopied: "Enlace copiado", optional: "(opcional)", work: "Breve descripción del trabajo que necesita", workPh: "ej. Entrada nueva de adoquines, unos 600 pies cuadrados", heard: "¿Cómo se enteró de nosotros?", heardPh: "ej. Un vecino, Google, Instagram", langEn: "Inglés", langEs: "Español",
+      photo: "Agregue una foto del área", photoChoose: "Tomar o elegir una foto", photoRemove: "Quitar foto", photoBusy: "Preparando su foto…",
+      photoHint: "Una sola foto es suficiente: solo el área donde se hará el trabajo.", photoReady: "Foto lista ({kb} KB)",
+      photoErrType: "Ese archivo no es una foto. Por favor elija una imagen, o envíe su información sin ella.",
+      photoErrRead: "No pudimos abrir esa foto (algunos tipos de foto de iPhone no se pueden leer aquí). Por favor elija otra, o envíe su información sin foto. Todo lo demás se enviará igual.",
+      photoErrBig: "Esa foto es demasiado grande para prepararla. Por favor elija otra, o envíe sin foto.",
+      thanksNoPhoto: "¡Gracias! Su información se envió, pero la foto no llegó. Artistry Pavers podría pedirle que se la envíe por mensaje de texto. Nos comunicaremos pronto para programar su visita.",
       submit: "Enviar", language: "Idioma", appearance: "Apariencia", dark: "Oscuro", light: "Claro",
       connection: "Conexión", checking: "Verificando…", connected: "Conectado", notConnected: "Sin conexión",
       sheetTitle: "Conexión de la lista de clientes", sheetD: "Compartida con otras apps de Artistry en este dispositivo.",
@@ -280,8 +292,9 @@
       F[k].classList.toggle("need", show);
       F[k].classList.remove("warnfield");
     });
-    if (!sending) btn.disabled = !all;
-    return all;
+    var ready = all && !photoBusy;      // wait for a photo that is still being prepared
+    if (!sending) btn.disabled = !ready;
+    return ready;
   }
   FIELDS.forEach(function (k) {
     if (k === "phone") { bindPhoneField(F.phone); return; }
@@ -413,8 +426,105 @@
     F.state.value = "FL";
     touched = {}; triedSubmit = false; formOpenedAt = 0; picked = null; renderLinked(); hideSugg();
     $("pick-panel").classList.add("hidden");
-    validate();
+    clearPhoto();
   }
+
+  /* ---------------- optional project photo (v1.11) ----------------
+     One photo. It is decoded here, turned upright, shrunk to about 1600 px on its long side and saved as a JPEG so it uploads fast
+     on a phone. It is sent only through the public door (client phones). Staff phones that use the shared sheet connection do not
+     show this box: the shared script cannot take photos. Nothing here is a secret: the photo goes only to the Launchpad script. */
+  var PHOTO_EDGE = 1600, PHOTO_B64_TARGET = 1500000, PHOTO_RAW_MAX = 80 * 1024 * 1024, PHOTO_MAX_PIXELS = 200 * 1000 * 1000;
+  var photo = null;            // { data: base64 (no prefix), type, name, bytes, w, h, preview: data URL }
+  var photoBusy = false, photoErrKey = "", photoSeq = 0;
+  function readAsDataURL(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(String(fr.result || "")); };
+      fr.onerror = function () { rej(new Error("read")); };
+      fr.readAsDataURL(blob);
+    });
+  }
+  function loadImg(src) {
+    return new Promise(function (res, rej) {
+      var im = new Image();
+      im.onload = function () { res(im); };
+      im.onerror = function () { rej(new Error("decode")); };
+      im.src = src;
+    });
+  }
+  // Decode with an <img> (browsers apply the camera's rotation tag, so the picture comes out upright); fall back to createImageBitmap.
+  function decodePhoto(file) {
+    return readAsDataURL(file).then(loadImg).then(function (im) { return { src: im, w: im.naturalWidth, h: im.naturalHeight }; })
+      .catch(function () {
+        if (!window.createImageBitmap) throw new Error("decode");
+        var p; try { p = createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { p = createImageBitmap(file); }
+        return p.then(function (bm) { return { src: bm, w: bm.width, h: bm.height }; });
+      });
+  }
+  function canvasJpeg(img, w, h, q) {
+    return new Promise(function (res, rej) {
+      var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      var cx = cv.getContext("2d"); if (!cx) { rej(new Error("canvas")); return; }
+      cx.fillStyle = "#fff"; cx.fillRect(0, 0, w, h);      // PNG/WebP with see-through areas become white, not black
+      cx.drawImage(img.src, 0, 0, w, h);
+      cv.toBlob(function (b) { if (b) res(b); else rej(new Error("canvas")); }, "image/jpeg", q);
+    });
+  }
+  // Shrink: long edge 1600, JPEG quality 0.8; if the text form is still over about 1.5 MB, lower the quality, then the size.
+  function encodePhoto(img) {
+    var scale = Math.min(1, PHOTO_EDGE / Math.max(img.w, img.h));
+    var steps = [[scale, 0.8], [scale, 0.7], [scale, 0.6], [scale * 0.8, 0.6], [scale * 0.65, 0.55], [scale * 0.5, 0.5]];
+    function attempt(i) {
+      var s = steps[i], w = Math.max(1, Math.round(img.w * s[0])), h = Math.max(1, Math.round(img.h * s[0]));
+      return canvasJpeg(img, w, h, s[1]).then(function (blob) {
+        if (blob.size * 4 / 3 <= PHOTO_B64_TARGET || i === steps.length - 1) return { blob: blob, w: w, h: h };
+        return attempt(i + 1);
+      });
+    }
+    return attempt(0);
+  }
+  function setPhotoError(k) { photoErrKey = k || ""; renderPhoto(); }
+  function clearPhoto() { photoSeq++; photo = null; photoBusy = false; photoErrKey = ""; $("f-photo").value = ""; renderPhoto(); validate(); }
+  function renderPhoto() {
+    var box = $("photo-box"); if (!box) return;
+    box.classList.toggle("hidden", sheetConfigured());      // staff phones: shared script, no photo
+    $("photo-preview").classList.toggle("hidden", !photo);
+    var pick = $("photo-pick");
+    pick.classList.toggle("hidden", !!photo);
+    pick.disabled = photoBusy;
+    pick.textContent = photoBusy ? t("photoBusy") : t("photoChoose");
+    if (photo) { $("photo-img").src = photo.preview; $("photo-meta").textContent = t("photoReady", { kb: Math.max(1, Math.round(photo.bytes / 1024)) }); }
+    var er = $("photo-err"); er.textContent = photoErrKey ? t(photoErrKey) : ""; er.classList.toggle("hidden", !photoErrKey);
+    $("photo-hint").classList.toggle("hidden", !!photoErrKey);
+  }
+  function onPhotoChosen(file) {
+    var my = ++photoSeq;
+    photo = null; photoErrKey = "";
+    if (!file) { photoBusy = false; renderPhoto(); validate(); return; }
+    var type = String(file.type || "").toLowerCase();
+    if ((type && type.indexOf("image/") !== 0) || type === "image/svg+xml") { photoBusy = false; setPhotoError("photoErrType"); validate(); return; }
+    if (file.size > PHOTO_RAW_MAX) { photoBusy = false; setPhotoError("photoErrBig"); validate(); return; }
+    photoBusy = true; renderPhoto(); validate();
+    decodePhoto(file).then(function (img) {
+      if (!(img.w > 0 && img.h > 0)) throw new Error("decode");
+      if (img.w * img.h > PHOTO_MAX_PIXELS) { var e = new Error("big"); throw e; }
+      return encodePhoto(img);
+    }).then(function (enc) {
+      return readAsDataURL(enc.blob).then(function (url) {
+        if (my !== photoSeq) return;                      // the client removed it or chose another one meanwhile
+        var comma = url.indexOf(",");
+        photo = { data: url.slice(comma + 1), type: "image/jpeg", name: "project-photo.jpg", bytes: enc.blob.size, w: enc.w, h: enc.h, preview: url };
+        photoBusy = false; photoErrKey = ""; renderPhoto(); validate();
+      });
+    }).catch(function (err) {
+      if (my !== photoSeq) return;
+      photo = null; photoBusy = false;
+      setPhotoError(err && err.message === "big" ? "photoErrBig" : "photoErrRead"); validate();
+    });
+  }
+  $("f-photo").addEventListener("change", function () { var f = this.files && this.files[0]; onPhotoChosen(f || null); this.value = ""; });
+  $("photo-pick").addEventListener("click", function () { if (!photoBusy) $("f-photo").click(); });
+  $("photo-remove").addEventListener("click", clearPhoto);
 
   /* ---------------- shared client list (Estimates v1.4 protocol) ---------------- */
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -494,6 +604,23 @@
       })
       .finally(function () { clearTimeout(timer); });
   }
+  // Photo path: the picture is far too big for the address line, so it goes in a POST body (plain text JSON: no preflight, same as the GET answers).
+  function doorPost(body) {
+    var u;
+    try { u = new URL(PUBLIC_DOOR); } catch (e) { return Promise.reject(new Error("bad-url")); }
+    if (u.protocol !== "https:") return Promise.reject(new Error("bad-url"));
+    var ctl = window.AbortController ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 60000);       // a photo needs longer on a slow phone
+    var payload = Object.assign({ action: "submit" }, body);
+    return fetch(u.toString(), { method: "POST", body: JSON.stringify(payload), headers: { "Content-Type": "text/plain;charset=utf-8" }, redirect: "follow", cache: "no-store", credentials: "omit", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { if (!r.ok) throw new Error("http-" + r.status); return r.json(); },
+            function () { throw new Error("offline"); })
+      .then(function (j) {
+        if (!j || j.ok !== true) throw new Error((j && j.error) || "bad-response");
+        return j;
+      })
+      .finally(function () { clearTimeout(timer); });
+  }
   function syncDoor(rec) {
     if (!hasPublicDoor()) return Promise.resolve({ status: "error", error: "not_setup" });
     if (navigator.onLine === false) return Promise.resolve({ status: "offline" });
@@ -504,9 +631,17 @@
       work: rec.contact.work || "", heard: rec.contact.heard || "", lang: settings.lang === "es" ? "es" : "en",
       hp: rec.hp || "", sid: rec.sid, elapsed: Math.max(0, Date.now() - (rec.openedAt || Date.now()))
     };
-    return doorRequest("submit", body).then(function () { return { status: "ok" }; }, function (err) {
+    function failed(err) {
       if (err.message === "offline") return { status: "offline" };
       return { status: "error", error: err.message === "invalid" ? "invalid" : err.message === "rate_limited" || err.message === "busy" ? err.message : "server" };
+    }
+    if (!rec.photo || !rec.photo.data) return doorRequest("submit", body).then(function () { return { status: "ok" }; }, failed);
+    body.photo = rec.photo.data; body.photoType = rec.photo.type || "image/jpeg"; body.photoName = rec.photo.name || "project-photo.jpg";
+    return doorPost(body).then(function () { return { status: "ok" }; }, function (err) {
+      if (err.message === "rate_limited" || err.message === "busy" || err.message === "invalid") return failed(err);
+      // The photo upload itself ran into trouble: send everything else the usual way (same entry id, so it is never stored twice).
+      var plain = Object.assign({}, body); delete plain.photo; delete plain.photoType; delete plain.photoName;
+      return doorRequest("submit", plain).then(function () { return { status: "ok", photoDropped: true }; }, failed);
     });
   }
   // rec = { contact, clientId, baseline, sid, openedAt, hp }  ->  {status:"ok"} | {status:"offline"} | {status:"error", error}
@@ -546,8 +681,13 @@
 
   /* offline hold (silent): nothing is lost, it sends when the device is back online */
   function loadQueue() { try { var q = JSON.parse(localStorage.getItem(QUEUE_KEY) || "[]"); return Array.isArray(q) ? q : []; } catch (e) { return []; } }
-  function storeQueue(q) { try { if (q.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); else localStorage.removeItem(QUEUE_KEY); } catch (e) {} }
-  function enqueue(rec) { var q = loadQueue(); q.push({ rec: rec, queued: new Date().toISOString() }); storeQueue(q); }
+  function storeQueue(q) { try { if (q.length) localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); else localStorage.removeItem(QUEUE_KEY); return true; } catch (e) { return false; } }
+  function enqueue(rec) {
+    var q = loadQueue(); q.push({ rec: rec, queued: new Date().toISOString() });
+    if (!storeQueue(q) && rec.photo) {                       // no room on the phone for the picture: keep the information, drop only the photo
+      q[q.length - 1].rec = Object.assign({}, rec, { photo: null }); storeQueue(q);
+    }
+  }
   var flushing = false;
   function flushQueue() {
     if (flushing || !canSend() || navigator.onLine === false || !loadQueue().length) return Promise.resolve();
@@ -568,7 +708,7 @@
   /* picker (only on a device that holds the connection; a client's phone never has it) */
   var pickList = [];
   function newestFirst(list) { return (list || []).slice().reverse(); }
-  function renderPickBtn() { $("pick-btn").classList.toggle("hidden", !(sheetConfigured())); if (!sheetConfigured()) $("pick-panel").classList.add("hidden"); }
+  function renderPickBtn() { $("pick-btn").classList.toggle("hidden", !(sheetConfigured())); if (!sheetConfigured()) $("pick-panel").classList.add("hidden"); renderPhoto(); }
   function renderLinked() {
     var el = $("linked"); el.classList.toggle("hidden", !picked);
     el.textContent = picked ? t("linked", { id: picked.id }) : "";
@@ -666,14 +806,15 @@
     applyPhoneFormat(F.phone);
     var openedAt = formOpenedAt || Date.now();
     var rec = { contact: formContact(), clientId: picked ? picked.id : "", baseline: picked ? picked.snapshot : null,
-      sid: newSid(), openedAt: openedAt, hp: F.hp.value || "" };
+      sid: newSid(), openedAt: openedAt, hp: F.hp.value || "",
+      photo: (photo && !sheetConfigured()) ? { data: photo.data, type: photo.type, name: photo.name } : null };
     var bot = !!rec.hp;                                     // honeypot filled: act like it worked, send nothing
     txCard.classList.remove("failed"); $("tx-fail").classList.add("hidden");
     showOverlay(tx);
     var wait = Math.max(0, MIN_ELAPSED - (Date.now() - openedAt));
     var result = sleep(wait).then(function () { return bot ? { status: "ok" } : syncRecord(rec); });
     runBars(result).then(function (r) {
-      if (r.status === "ok") return hideOverlay(tx).then(function () { showDone(false); });
+      if (r.status === "ok") return hideOverlay(tx).then(function () { showDone(false, !!r.photoDropped); });
       if (r.status === "offline") { enqueue(rec); return hideOverlay(tx).then(function () { showDone(true); }); }
       txCard.classList.add("failed");                       // failed: keep everything typed
       $("fail-text").textContent = r.error === "not_setup" ? t("failNotSetup") : r.error === "unauthorized" ? t("failKey") : r.error === "rate_limited" || r.error === "busy" ? t("failRate") : r.error === "invalid" ? t("failInvalid") : t("failText");
@@ -681,17 +822,17 @@
       $("tx-retry").focus();
     });
   }
-  function showDone(queued) {
+  function showDone(queued, photoDropped) {
     done.classList.toggle("queued", queued);
     $("done-title").textContent = queued ? t("queuedTitle") : t("success");
-    $("done-text").textContent = queued ? t("queuedText") : t("thanks");
+    $("done-text").textContent = queued ? t("queuedText") : photoDropped ? t("thanksNoPhoto") : t("thanks");
     showOverlay(done);
     var closed = false;
     function close() {
       if (closed) return; closed = true;
       hideOverlay(done).then(function () { resetForm(); sending = false; validate(); if (swUpdateWaiting) { applyPendingUpdate(); return; } goHome(false); });
     }
-    setTimeout(close, queued ? 6500 : 3800);
+    setTimeout(close, queued ? 6500 : photoDropped ? 9000 : 3800);
     done.onclick = close;
   }
   $("intake").addEventListener("submit", function (e) {
@@ -769,6 +910,7 @@
     var st = $("conn").getAttribute("data-state"); setConn(st);
     validate();
     renderLinked();
+    renderPhoto();
     var ub = $("as-update-bar");
     if (ub) { ub.textContent = t("updateReady"); ub.setAttribute("aria-label", t("updateReady")); }
   }
@@ -822,7 +964,7 @@
 
   function hasUnsavedWork() {
     if (sending) return true;
-    if (picked) return true;
+    if (picked || photo || photoBusy) return true;
     var txEl = $("tx"), doneEl = $("done");
     if (txEl && !txEl.classList.contains("hidden")) return true;
     if (doneEl && !doneEl.classList.contains("hidden")) return true;
