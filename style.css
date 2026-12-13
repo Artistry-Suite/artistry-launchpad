@@ -563,3 +563,8 @@ body.has-update-bar #start {
 .photo-preview img { display: block; width: 100%; height: auto; max-height: 260px; object-fit: contain; border-radius: 8px; background: #000; }
 .photo-meta { margin: 8px 2px 0; font-size: 13px; color: var(--muted-text); }
 .photo-preview .ghost { margin-top: 8px; }
+
+/* ---------- v1.11.1: two photo buttons, side by side (stacked on very narrow screens) ---------- */
+.photo-actions { display: flex; gap: 8px; }
+.photo-actions .photo-pick { flex: 1 1 0; min-width: 0; padding: 12px 8px; }
+@media (max-width: 330px) { .photo-actions { flex-direction: column; } }

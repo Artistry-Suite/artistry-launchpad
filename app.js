@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var APP_VERSION = "v1.11";
+  var APP_VERSION = "v1.11.1";
   var SETTINGS_KEY = "lp-settings";
   var QUEUE_KEY = "lp-sheet-queue";
   var CACHE_KEY = "lp-clients";
@@ -24,13 +24,13 @@
       city: "City", cityPh: "e.g. Palm Beach Gardens", state: "State", statePh: "FL", zip: "Zip", zipPh: "33410",
       phone: "Phone", phonePh: "561-555-0123", email: "Email", emailPh: "e.g. jane@email.com",
       errName: "Please enter your name.", errStreet: "Please enter the house number and street.",
-      errCity: "Please enter the city.", errState: "2 letters, e.g. FL", errZip: "5 digits (or 9 with a dash)",
-      errPhone: "Please enter a 10-digit U.S. mobile number, for example 561-555-0123.", errEmail: "Please enter a valid email, for example jane@email.com.",
+      errCity: "Please enter just the city name, for example Palm Beach Gardens.", errState: "2 letters, e.g. FL", errZip: "5 digits (or 9 with a dash)",
+      errPhone: "Please enter a real 10-digit U.S. phone number with its area code, for example 561-555-0123.", errEmail: "Please enter a valid email, for example jane@email.com.",
       warnNote: "You can still submit.",
       contactHint: "",
       contactNeed: "",
       hub: "Hub", share: "Share link", shareTitle: "Artistry Pavers – Client info", shareText: "Please fill in your info for your Artistry Pavers estimate.", linkCopied: "Link copied", optional: "(optional)", work: "Brief description of the work needed", workPh: "e.g. New paver driveway, about 600 sq ft", heard: "How did you hear about us?", heardPh: "e.g. A neighbor, Google, Instagram", langEn: "English", langEs: "Spanish",
-      photo: "Add a photo of the area", photoChoose: "Take or choose a photo", photoRemove: "Remove photo", photoBusy: "Getting your photo ready…",
+      photo: "Add a photo of the area", photoTake: "Take photo", photoGallery: "Choose from gallery", photoRemove: "Remove photo", photoBusy: "Getting your photo ready…",
       photoHint: "One photo is plenty: just the area where the work will be done.", photoReady: "Photo ready ({kb} KB)",
       photoErrType: "That file isn't a photo. Please choose a picture, or send your information without one.",
       photoErrRead: "We couldn't open that photo (some iPhone photo types can't be read here). Please pick a different one, or send your information without a photo. Everything else will still go through.",
@@ -47,7 +47,7 @@
       failed: "Transmission failed", failText: "Your information was not sent. Nothing you typed was lost.",
       failNotSetup: "This device isn't connected to the client list yet, so nothing was sent. Nothing you typed was lost.",
       failRate: "Our system is busy right now. Please try again in a few minutes. Nothing you typed was lost.",
-      failInvalid: "Something in the form doesn't look right. Please check it and try again.",
+      failInvalid: "Something in the form doesn't look right. Please check it and try again.", failField: "One thing needs fixing: {msg}",
       failKey: "The connection key was not accepted. Nothing you typed was lost.",
       tryAgain: "Try again", back: "Back to form",
       success: "Successful Transmission", thanks: "Thanks! Artistry Pavers will reach out soon to schedule your visit.",
@@ -66,13 +66,13 @@
       city: "Ciudad", cityPh: "ej. Palm Beach Gardens", state: "Estado", statePh: "FL", zip: "Código postal", zipPh: "33410",
       phone: "Teléfono", phonePh: "561-555-0123", email: "Correo electrónico", emailPh: "ej. ana@correo.com",
       errName: "Por favor escriba su nombre.", errStreet: "Por favor escriba el número y la calle.",
-      errCity: "Por favor escriba la ciudad.", errState: "2 letras, ej. FL", errZip: "5 dígitos (o 9 con un guion)",
-      errPhone: "Por favor escriba un celular de 10 dígitos de EE. UU., por ejemplo 561-555-0123.", errEmail: "Por favor escriba un correo válido, por ejemplo ana@correo.com.",
+      errCity: "Por favor escriba solo el nombre de la ciudad, por ejemplo Palm Beach Gardens.", errState: "2 letras, ej. FL", errZip: "5 dígitos (o 9 con un guion)",
+      errPhone: "Por favor escriba un número real de 10 dígitos de EE. UU. con su código de área, por ejemplo 561-555-0123.", errEmail: "Por favor escriba un correo válido, por ejemplo ana@correo.com.",
       warnNote: "Aun así puede enviar.",
       contactHint: "",
       contactNeed: "",
       hub: "Central", share: "Compartir enlace", shareTitle: "Artistry Pavers – Client info", shareText: "Por favor llene su información para su estimado de Artistry Pavers.", linkCopied: "Enlace copiado", optional: "(opcional)", work: "Breve descripción del trabajo que necesita", workPh: "ej. Entrada nueva de adoquines, unos 600 pies cuadrados", heard: "¿Cómo se enteró de nosotros?", heardPh: "ej. Un vecino, Google, Instagram", langEn: "Inglés", langEs: "Español",
-      photo: "Agregue una foto del área", photoChoose: "Tomar o elegir una foto", photoRemove: "Quitar foto", photoBusy: "Preparando su foto…",
+      photo: "Agregue una foto del área", photoTake: "Tomar foto", photoGallery: "Elegir de la galería", photoRemove: "Quitar foto", photoBusy: "Preparando su foto…",
       photoHint: "Una sola foto es suficiente: solo el área donde se hará el trabajo.", photoReady: "Foto lista ({kb} KB)",
       photoErrType: "Ese archivo no es una foto. Por favor elija una imagen, o envíe su información sin ella.",
       photoErrRead: "No pudimos abrir esa foto (algunos tipos de foto de iPhone no se pueden leer aquí). Por favor elija otra, o envíe su información sin foto. Todo lo demás se enviará igual.",
@@ -89,7 +89,7 @@
       failed: "Transmisión fallida", failText: "Su información no se envió. No se perdió nada de lo que escribió.",
       failNotSetup: "Este dispositivo aún no está conectado a la lista de clientes, así que no se envió nada. No se perdió nada de lo que escribió.",
       failRate: "Nuestro sistema está ocupado. Por favor intente de nuevo en unos minutos. No se perdió nada de lo que escribió.",
-      failInvalid: "Algo en el formulario no se ve bien. Por favor revíselo e intente de nuevo.",
+      failInvalid: "Algo en el formulario no se ve bien. Por favor revíselo e intente de nuevo.", failField: "Algo necesita corrección: {msg}",
       failKey: "No se aceptó la clave de conexión. No se perdió nada de lo que escribió.",
       tryAgain: "Intentar de nuevo", back: "Volver al formulario",
       success: "Transmisión exitosa", thanks: "¡Gracias! Artistry Pavers se comunicará pronto para programar su visita.",
@@ -254,7 +254,8 @@
     if (d.length <= 10) return d.slice(0, 3) + "-" + d.slice(3, 6) + "-" + d.slice(6);
     return d;
   }
-  function looksLikePhone(v) { return nationalDigits(v).length === 10; }
+  // Same rule as the script: 10 digits, area code and exchange start with 2-9 (so 123-456-7890 or 000-000-0000 are not accepted).
+  function looksLikePhone(v) { return /^[2-9]\d{2}[2-9]\d{6}$/.test(nationalDigits(v)); }
   function applyPhoneFormat(el) {
     var start = el.selectionStart, before = (el.value || "").slice(0, start);
     var bd = nationalDigits(before);
@@ -275,18 +276,19 @@
     el.addEventListener("paste", function () { setTimeout(run, 0); });
   }
   var REQ = {
-    name: function (v) { v = clean(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v); },
-    street: function (v) { v = clean(v); return v.length >= 3 && /\d/.test(v) && /[A-Za-zÀ-ÿ]/.test(v); },
-    city: function (v) { v = clean(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v); },
+    name: function (v) { v = safe(v); return v.length >= 2 && /[A-Za-zÀ-ÿ]/.test(v); },
+    street: function (v) { v = safe(v); return v.length >= 3 && /\d/.test(v) && /[A-Za-zÀ-ÿ]/.test(v); },
+    city: function (v) { v = safe(v); return v.length >= 2 && v.length <= 60 && /^[A-Za-zÀ-ÿ .'\-]+$/.test(v); },   // same letters-only rule as the script
     state: function (v) { return /^[A-Za-z]{2}$/.test(clean(v)); },
     zip: looksLikeZip,
     phone: looksLikePhone,
     email: function (v) { v = clean(v); return !v || looksLikeEmail(v); }   // optional, but valid if filled in
   };
+  var serverRejected = {};   // field -> the exact text the script refused; editing the field clears it
   function validate() {
     var all = true;
     Object.keys(REQ).forEach(function (k) {
-      var ok = REQ[k](F[k].value); if (!ok) all = false;
+      var ok = REQ[k](F[k].value) && serverRejected[k] !== F[k].value; if (!ok) all = false;
       var show = !ok && (touched[k] || triedSubmit);
       $("e-" + k).classList.toggle("hidden", !show);
       F[k].classList.toggle("need", show);
@@ -424,7 +426,7 @@
   function resetForm() {
     FIELDS.concat(["work", "heard", "hp"]).forEach(function (k) { F[k].value = ""; });
     F.state.value = "FL";
-    touched = {}; triedSubmit = false; formOpenedAt = 0; picked = null; renderLinked(); hideSugg();
+    touched = {}; triedSubmit = false; formOpenedAt = 0; picked = null; serverRejected = {}; badField = ""; renderLinked(); hideSugg();
     $("pick-panel").classList.add("hidden");
     clearPhoto();
   }
@@ -484,15 +486,14 @@
     return attempt(0);
   }
   function setPhotoError(k) { photoErrKey = k || ""; renderPhoto(); }
-  function clearPhoto() { photoSeq++; photo = null; photoBusy = false; photoErrKey = ""; $("f-photo").value = ""; renderPhoto(); validate(); }
+  function clearPhoto() { photoSeq++; photo = null; photoBusy = false; photoErrKey = ""; $("f-photo").value = ""; $("f-photo-camera").value = ""; renderPhoto(); validate(); }
   function renderPhoto() {
     var box = $("photo-box"); if (!box) return;
     box.classList.toggle("hidden", sheetConfigured());      // staff phones: shared script, no photo
     $("photo-preview").classList.toggle("hidden", !photo);
-    var pick = $("photo-pick");
-    pick.classList.toggle("hidden", !!photo);
-    pick.disabled = photoBusy;
-    pick.textContent = photoBusy ? t("photoBusy") : t("photoChoose");
+    $("photo-actions").classList.toggle("hidden", !!photo);
+    ["photo-camera", "photo-pick"].forEach(function (id) { $(id).disabled = photoBusy; });
+    var busy = $("photo-busy"); busy.textContent = photoBusy ? t("photoBusy") : ""; busy.classList.toggle("hidden", !photoBusy);
     if (photo) { $("photo-img").src = photo.preview; $("photo-meta").textContent = t("photoReady", { kb: Math.max(1, Math.round(photo.bytes / 1024)) }); }
     var er = $("photo-err"); er.textContent = photoErrKey ? t(photoErrKey) : ""; er.classList.toggle("hidden", !photoErrKey);
     $("photo-hint").classList.toggle("hidden", !!photoErrKey);
@@ -522,8 +523,11 @@
       setPhotoError(err && err.message === "big" ? "photoErrBig" : "photoErrRead"); validate();
     });
   }
-  $("f-photo").addEventListener("change", function () { var f = this.files && this.files[0]; onPhotoChosen(f || null); this.value = ""; });
+  ["f-photo", "f-photo-camera"].forEach(function (id) {            // gallery and camera feed the same one-photo pipeline
+    $(id).addEventListener("change", function () { var f = this.files && this.files[0]; onPhotoChosen(f || null); this.value = ""; });
+  });
   $("photo-pick").addEventListener("click", function () { if (!photoBusy) $("f-photo").click(); });
+  $("photo-camera").addEventListener("click", function () { if (!photoBusy) $("f-photo-camera").click(); });
   $("photo-remove").addEventListener("click", clearPhoto);
 
   /* ---------------- shared client list (Estimates v1.4 protocol) ---------------- */
@@ -586,6 +590,7 @@
     if (i >= 0) list[i] = Object.assign({}, list[i], row); else list.push(row);
     saveCache(list);
   }
+  function doorError(j) { var e = new Error((j && j.error) || "bad-response"); if (j && j.field) e.field = String(j.field); return e; }
   function doorRequest(action, body) {
     var u;
     try { u = new URL(PUBLIC_DOOR); } catch (e) { return Promise.reject(new Error("bad-url")); }
@@ -599,7 +604,7 @@
       .then(function (r) { if (!r.ok) throw new Error("http-" + r.status); return r.json(); },
             function () { throw new Error("offline"); })
       .then(function (j) {
-        if (!j || j.ok !== true) throw new Error((j && j.error) || "bad-response");
+        if (!j || j.ok !== true) throw doorError(j);
         return j;
       })
       .finally(function () { clearTimeout(timer); });
@@ -616,7 +621,7 @@
       .then(function (r) { if (!r.ok) throw new Error("http-" + r.status); return r.json(); },
             function () { throw new Error("offline"); })
       .then(function (j) {
-        if (!j || j.ok !== true) throw new Error((j && j.error) || "bad-response");
+        if (!j || j.ok !== true) throw doorError(j);
         return j;
       })
       .finally(function () { clearTimeout(timer); });
@@ -633,7 +638,9 @@
     };
     function failed(err) {
       if (err.message === "offline") return { status: "offline" };
-      return { status: "error", error: err.message === "invalid" ? "invalid" : err.message === "rate_limited" || err.message === "busy" ? err.message : "server" };
+      var out = { status: "error", error: err.message === "invalid" ? "invalid" : err.message === "rate_limited" || err.message === "busy" ? err.message : "server" };
+      if (out.error === "invalid" && err.field) out.field = err.field;
+      return out;
     }
     if (!rec.photo || !rec.photo.data) return doorRequest("submit", body).then(function () { return { status: "ok" }; }, failed);
     body.photo = rec.photo.data; body.photoType = rec.photo.type || "image/jpeg"; body.photoName = rec.photo.name || "project-photo.jpg";
@@ -802,6 +809,8 @@
   function showOverlay(el) { el.classList.remove("hidden"); void el.offsetWidth; el.classList.add("show"); }
   function hideOverlay(el) { el.classList.remove("show"); return sleep(460).then(function () { el.classList.add("hidden"); }); }
 
+  var badField = "";
+  var FIELD_ERR = { name: "errName", street: "errStreet", city: "errCity", state: "errState", zip: "errZip", phone: "errPhone", email: "errEmail" };
   function startTransmission() {
     applyPhoneFormat(F.phone);
     var openedAt = formOpenedAt || Date.now();
@@ -817,7 +826,11 @@
       if (r.status === "ok") return hideOverlay(tx).then(function () { showDone(false, !!r.photoDropped); });
       if (r.status === "offline") { enqueue(rec); return hideOverlay(tx).then(function () { showDone(true); }); }
       txCard.classList.add("failed");                       // failed: keep everything typed
-      $("fail-text").textContent = r.error === "not_setup" ? t("failNotSetup") : r.error === "unauthorized" ? t("failKey") : r.error === "rate_limited" || r.error === "busy" ? t("failRate") : r.error === "invalid" ? t("failInvalid") : t("failText");
+      badField = "";
+      if (r.error === "invalid" && FIELD_ERR[r.field]) {      // the script named the field it refused: say which one, and mark it
+        badField = r.field; serverRejected[badField] = F[badField].value; touched[badField] = true;
+      }
+      $("fail-text").textContent = badField ? t("failField", { msg: t(FIELD_ERR[badField]) }) : r.error === "not_setup" ? t("failNotSetup") : r.error === "unauthorized" ? t("failKey") : r.error === "rate_limited" || r.error === "busy" ? t("failRate") : r.error === "invalid" ? t("failInvalid") : t("failText");
       $("tx-fail").classList.remove("hidden");
       $("tx-retry").focus();
     });
@@ -846,7 +859,11 @@
   });
   $("tx-retry").addEventListener("click", function () { startTransmission(); });
   $("tx-close").addEventListener("click", function () {
-    hideOverlay(tx).then(function () { sending = false; validate(); if (swUpdateWaiting) { applyPendingUpdate(); return; } });
+    hideOverlay(tx).then(function () {
+      sending = false; validate();
+      if (badField && F[badField]) { try { F[badField].scrollIntoView({ block: "center" }); F[badField].focus(); } catch (e) {} }   // take them to the field to fix
+      if (swUpdateWaiting) { applyPendingUpdate(); return; }
+    });
   });
 
   /* ---------------- settings ---------------- */
